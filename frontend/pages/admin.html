@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="VCNITY administration dashboard for community members, events and Knowledge Hub content." />
+  <meta name="theme-color" content="#444157" />
+  <title>Admin Dashboard | VCNITY</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-page="admin">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <nav class="topnav" aria-label="Primary navigation">
+    <a class="brand" href="/" aria-label="VCNITY home">
+      <img src="/assets/vcnity/VCNITY_logo.png" alt="VCNITY" class="brand-logo" />
+    </a>
+        <button
+      class="nav-toggle"
+      type="button"
+      aria-expanded="false"
+      aria-controls="primary-navigation"
+      aria-label="Open navigation"
+    >
+      <span class="nav-toggle-line" aria-hidden="true"></span>
+      <span class="nav-toggle-line" aria-hidden="true"></span>
+      <span class="nav-toggle-line" aria-hidden="true"></span>
+    </button>
+
+<div id="primary-navigation" class="nav-links">
+      <a href="/">Home</a>
+      <a href="/pages/events.html">Events</a>
+      <a data-requires="user" href="/pages/members.html">Member Directory</a>
+      <a data-requires="user" href="/pages/blogs.html">Knowledge Hub</a>
+      <a href="/pages/about.html">About</a>
+      <a href="/pages/charter.html">Charter</a>
+      <a class="active" data-requires="contributor" href="/pages/admin.html">Admin</a>
+      <a data-requires="guest" class="nav-login" href="/pages/login.html">Login</a>
+      <button data-requires="user" id="logoutButton" class="link-button nav-login" type="button">Logout</button>
+    </div>
+  </nav>
+
+  <main id="main-content">
+    <div id="adminWorkspace" class="page-shell">
+      <section class="page-intro admin-intro">
+        <p class="eyebrow">Community administration</p>
+        <h1>VCNITY Admin Dashboard</h1>
+        <p>Manage community members, events and shared Knowledge Hub content from one place.</p>
+        <p class="admin-user" data-user-summary></p>
+      </section>
+
+      <section class="metrics" aria-label="VCNITY content summary">
+        <div><span id="countMembers">0</span><p>Community Members</p></div>
+        <div><span id="countEvents">0</span><p>Events</p></div>
+        <div><span id="countKnowledge">0</span><p>Knowledge Resources</p></div>
+      </section>
+
+      <section class="admin-layout" data-auth="contributor">
+        <div class="tool-panel">
+          <p class="eyebrow">Content management</p>
+          <h2>Events &amp; Knowledge Hub</h2>
+          <p class="muted">Contributors and administrators can create and update community content.</p>
+          <input id="contentId" type="hidden" />
+          <div class="grid">
+            <select id="contentType" aria-label="Content type">
+              <option value="events">Event</option>
+              <option value="knowledge">Knowledge Hub resource</option>
+            </select>
+            <select id="contentStatus" aria-label="Content status">
+              <option value="published">Published</option>
+              <option value="draft">Draft</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+            <input id="contentTitle" placeholder="Title" />
+            <input id="contentSummary" placeholder="Short summary" />
+            <input id="contentEventDate" type="date" aria-label="Event date" />
+            <input id="contentVenue" placeholder="Venue" />
+            <input id="contentCity" placeholder="City" />
+            <input id="contentTags" placeholder="Tags" />
+            <textarea id="contentBody" placeholder="Description or resource content"></textarea>
+            <input id="contentImage" type="file" accept="image/*" aria-label="Upload image" />
+            <button id="saveContentButton" type="button">Save content</button>
+            <button id="resetContentButton" class="secondary" type="button">Clear form</button>
+          </div>
+          <p id="contentStatusText" class="notice" aria-live="polite"></p>
+        </div>
+
+        <div class="tool-panel admin-disabled-surface" data-admin-only-controls>
+          <p class="eyebrow">Administrator only</p>
+          <h2>Community Member</h2>
+          <p class="muted">Create and maintain VCNITY community member profiles and access roles.</p>
+          <input id="aId" type="hidden" />
+          <div class="grid">
+            <input id="aFullName" placeholder="Full name" />
+            <input id="aEmail" placeholder="Email" />
+            <input id="aMobile" placeholder="Mobile" />
+            <input id="aGraduationYear" placeholder="Year joined" />
+            <input id="aDegree" placeholder="Member type" />
+            <input id="aDepartment" placeholder="Community / group" />
+            <input id="aCompany" placeholder="Organisation" />
+            <input id="aPosition" placeholder="Role / position" />
+            <input id="aCity" placeholder="City" />
+            <input id="aCountry" placeholder="Country" />
+            <input id="aSkills" placeholder="Skills / interests" />
+            <input id="aLinkedin" placeholder="LinkedIn URL" />
+            <select id="aStatus" aria-label="Member status">
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+              <option value="suspended">Suspended</option>
+            </select>
+            <select id="aRole" aria-label="Member role">
+              <option value="member">Member</option>
+              <option value="contributor">Contributor</option>
+              <option value="admin">Administrator</option>
+            </select>
+            <textarea id="aBio" placeholder="About this member"></textarea>
+            <button id="saveMemberButton" type="button">Save member</button>
+            <button id="resetMemberButton" class="secondary" type="button">Clear form</button>
+          </div>
+          <p id="memberAdminStatus" class="notice" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <p id="adminStatus" class="notice" aria-live="polite"></p>
+
+      <section class="admin-lists" data-auth="contributor">
+        <div>
+          <div class="section-heading">
+            <p class="eyebrow">Published &amp; draft content</p>
+            <h2>Events</h2>
+          </div>
+          <div id="adminEventList" class="cards compact"></div>
+        </div>
+
+        <div>
+          <div class="section-heading">
+            <p class="eyebrow">Shared resources</p>
+            <h2>Knowledge Hub</h2>
+          </div>
+          <div id="adminKnowledgeList" class="cards compact"></div>
+        </div>
+
+        <div class="admin-disabled-surface" data-admin-only-controls>
+          <div class="section-heading">
+            <p class="eyebrow">Administrator only</p>
+            <h2>Member Directory</h2>
+          </div>
+          <div id="adminMemberList" class="cards compact"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="page-shell footer-grid">
+      <div>
+        <a class="brand footer-brand" href="/">
+          <img src="/assets/vcnity/VCNITY_logo.png" alt="VCNITY" class="footer-logo" />
+        </a>
+        <p>A digital home for communities to connect, collaborate and share.</p>
+      </div>
+      <div class="footer-links">
+        <a href="/pages/events.html">Events</a>
+        <a href="/pages/about.html">About</a>
+        <a href="/pages/charter.html">Community Charter</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>

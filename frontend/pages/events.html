@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Explore public community events published through VCNITY." />
+  <meta name="theme-color" content="#444157" />
+  <title>Community Events | VCNITY</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-page="events">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <nav class="topnav" aria-label="Primary navigation">
+    <a class="brand" href="/" aria-label="VCNITY home">
+      <img src="/assets/vcnity/VCNITY_logo.png" alt="VCNITY" class="brand-logo" />
+    </a>
+        <button
+      class="nav-toggle"
+      type="button"
+      aria-expanded="false"
+      aria-controls="primary-navigation"
+      aria-label="Open navigation"
+    >
+      <span class="nav-toggle-line" aria-hidden="true"></span>
+      <span class="nav-toggle-line" aria-hidden="true"></span>
+      <span class="nav-toggle-line" aria-hidden="true"></span>
+    </button>
+
+<div id="primary-navigation" class="nav-links">
+      <a href="/">Home</a>
+      <a class="active" href="/pages/events.html">Events</a>
+      <a data-requires="user" href="/pages/members.html">Member Directory</a>
+      <a data-requires="user" href="/pages/blogs.html">Knowledge Hub</a>
+      <a href="/pages/about.html">About</a>
+      <a href="/pages/charter.html">Charter</a>
+      <a data-requires="contributor" href="/pages/admin.html">Admin</a>
+      <a data-requires="guest" class="nav-login" href="/pages/login.html">Login</a>
+      <button data-requires="user" id="logoutButton" class="link-button nav-login" type="button">Logout</button>
+    </div>
+  </nav>
+
+  <main id="main-content" class="page-shell">
+    <section class="page-intro page-intro-events">
+      <p class="eyebrow">Open to the community</p>
+      <h1>Community events</h1>
+      <p>Discover gatherings, workshops, activities and opportunities to participate across the VCNITY community.</p>
+    </section>
+
+    <section aria-labelledby="events-list-heading">
+      <div class="section-heading section-heading-row">
+        <div>
+          <p class="eyebrow">What’s happening</p>
+          <h2 id="events-list-heading">Upcoming and published events</h2>
+        </div>
+      </div>
+      <div id="eventList" class="cards event-grid" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="page-shell footer-grid">
+      <div>
+        <a class="brand footer-brand" href="/">
+          <img src="/assets/vcnity/VCNITY_logo.png" alt="VCNITY" class="footer-logo" />
+        </a>
+        <p>A digital home for communities to connect, collaborate and share.</p>
+      </div>
+      <div class="footer-links">
+        <a href="/pages/events.html">Events</a>
+        <a href="/pages/about.html">About</a>
+        <a href="/pages/charter.html">Community Charter</a>
+        <a data-requires="guest" href="/pages/login.html">Login</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+api/local.settings.json
+.env
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+.DS_Store
+api/local.settings.json
+local.settings.json
+.cht*:Zone.Identifier
+.cht
+
+# Local migration/refactor backups
+*.stage1-backup
+
+# Local one-off refactor helper
+scripts/apply_member_refactor_stage1.py
+
+# Windows metadata
+*:Zone.Identifier
+
+# Local refactor backups
+*.stage2-backup
+
+# One-off local refactor scripts
+scripts/apply_member_refactor_stage2.py

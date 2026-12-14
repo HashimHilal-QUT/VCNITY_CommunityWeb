@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Search the VCNITY member directory." />
+  <meta name="theme-color" content="#444157" />
+  <title>Member Directory | VCNITY</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-page="members">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <nav class="topnav" aria-label="Primary navigation">
+    <a class="brand" href="/" aria-label="VCNITY home">
+      <img src="/assets/vcnity/VCNITY_logo.png" alt="VCNITY" class="brand-logo" />
+    </a>
+        <button
+      class="nav-toggle"
+      type="button"
+      aria-expanded="false"
+      aria-controls="primary-navigation"
+      aria-label="Open navigation"
+    >
+      <span class="nav-toggle-line" aria-hidden="true"></span>
+      <span class="nav-toggle-line" aria-hidden="true"></span>
+      <span class="nav-toggle-line" aria-hidden="true"></span>
+    </button>
+
+<div id="primary-navigation" class="nav-links">
+      <a href="/">Home</a>
+      <a href="/pages/events.html">Events</a>
+      <a class="active" data-requires="user" href="/pages/members.html">Member Directory</a>
+      <a data-requires="user" href="/pages/blogs.html">Knowledge Hub</a>
+      <a href="/pages/about.html">About</a>
+      <a href="/pages/charter.html">Charter</a>
+      <a data-requires="contributor" href="/pages/admin.html">Admin</a>
+      <a data-requires="guest" class="nav-login" href="/pages/login.html">Login</a>
+      <button data-requires="user" id="logoutButton" class="link-button nav-login" type="button">Logout</button>
+    </div>
+  </nav>
+
+  <main id="main-content" class="page-shell">
+    <section class="page-intro">
+      <p class="eyebrow">Members only</p>
+      <h1>Member directory</h1>
+      <p>Find people, skills, organisations and community experience across VCNITY.</p>
+    </section>
+
+    <section class="tool-panel directory-search" aria-labelledby="member-search-heading">
+      <div class="tool-panel-heading">
+        <div>
+          <p class="eyebrow">Find a member</p>
+          <h2 id="member-search-heading">Search the community</h2>
+        </div>
+        <p class="muted">Use any combination of fields. Leave fields blank to browse all visible members.</p>
+      </div>
+
+      <div class="grid">
+        <input id="qName" aria-label="Name" placeholder="Name" />
+        <input id="qGraduationYear" aria-label="Year joined" placeholder="Year joined" />
+        <input id="qDegree" aria-label="Member type" placeholder="Member type" />
+        <input id="qDepartment" aria-label="Community or group" placeholder="Community / group" />
+        <input id="qCompany" aria-label="Organisation" placeholder="Organisation" />
+        <input id="qCity" aria-label="City" placeholder="City" />
+        <input id="qCountry" aria-label="Country" placeholder="Country" />
+        <input id="qSkills" aria-label="Skills or interests" placeholder="Skills / interests" />
+        <button id="searchButton" type="button">Search members</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="directory-results-heading">
+      <div class="section-heading">
+        <p class="eyebrow">Community network</p>
+        <h2 id="directory-results-heading">Directory results</h2>
+      </div>
+      <div id="memberList" class="cards" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="page-shell footer-grid">
+      <div>
+        <a class="brand footer-brand" href="/">
+          <img src="/assets/vcnity/VCNITY_logo.png" alt="VCNITY" class="footer-logo" />
+        </a>
+        <p>A digital home for communities to connect, collaborate and share.</p>
+      </div>
+      <div class="footer-links">
+        <a href="/pages/events.html">Events</a>
+        <a href="/pages/about.html">About</a>
+        <a href="/pages/charter.html">Community Charter</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
