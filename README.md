@@ -8,8 +8,7 @@
 
 [https://vcnity-communityweb.vercel.app/](https://vcnity-communityweb.vercel.app/)
 
-[Discover the original VCNITY vision](https://www.vcnity.world/) · [About VCNITY](https://vcnity-communityweb.vercel.app/pages/about.html) · [Community Charter](https://vcnity-communityweb.vercel.app/pages/charter.html)
-
+[Discover the original VCNITY vision](https://www.vcnity.world/) 
 ![VCNITY community engagement model](frontend/assets/vcnity/Diagram.png)
 
 ## The story behind VCNITY
