@@ -3,8 +3,8 @@ const api = '/api';
 const el = (id) => document.getElementById(id);
 const page = document.body.dataset.page || 'home';
 
-let sessionId = localStorage.getItem('naa_session_id') || '';
-let currentUser = JSON.parse(localStorage.getItem('naa_user') || 'null');
+let sessionId = localStorage.getItem('vcnity_session_id') || '';
+let currentUser = JSON.parse(localStorage.getItem('vcnity_user') || 'null');
 let adminState = { events: [], knowledge: [], members: [] };
 const memberPaging = {
   memberList: { page: 1, pageSize: 24, items: [] },
@@ -275,8 +275,8 @@ async function login() {
   if (!data.success) return;
   sessionId = data.data.session_id;
   currentUser = data.data.user;
-  localStorage.setItem('naa_session_id', sessionId);
-  localStorage.setItem('naa_user', JSON.stringify(currentUser));
+  localStorage.setItem('vcnity_session_id', sessionId);
+  localStorage.setItem('vcnity_user', JSON.stringify(currentUser));
   renderAuthState();
   const next = new URLSearchParams(window.location.search).get('next');
   window.location.href = next || '/';
@@ -286,8 +286,8 @@ async function logout() {
   if (sessionId) await request('/auth/logout', { method: 'POST' });
   sessionId = '';
   currentUser = null;
-  localStorage.removeItem('naa_session_id');
-  localStorage.removeItem('naa_user');
+  localStorage.removeItem('vcnity_session_id');
+  localStorage.removeItem('vcnity_user');
   renderAuthState();
   if (page !== 'home') window.location.href = '/';
 }

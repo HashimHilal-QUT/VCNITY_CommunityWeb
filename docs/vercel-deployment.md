@@ -8,9 +8,22 @@ The storage account name is not committed in the repository. In Azure Portal, op
 
 Sign into Vercel. Import the GitHub repository HashimHilal-QUT/VCNITY_CommunityWeb. Select the FastAPI framework and repository root (not frontend or api). Leave build, install, and output-directory overrides unset. The root app.py exports the FastAPI ASGI app and mounts the existing frontend. Root requirements.txt installs the production dependencies.
 
-Under Settings > Environment Variables, add AZURE_STORAGE_CONNECTION_STRING with the full connection string, for Production. Leave COMMUNITY_ID unset to retain the existing default NUST-KSA, unless the previous application used a different value; in that case set COMMUNITY_ID to that exact value. Do not enable a preview against production data unless you intend to share the live database.
+Under Settings > Environment Variables, add AZURE_STORAGE_CONNECTION_STRING with the full connection string, for Production. Set COMMUNITY_ID to VCNITY (or leave it unset to use the VCNITY default). An existing environment-variable override takes precedence; remove or replace outdated values before deploying. Changing the partition does not move or delete existing rows. Do not enable a preview against production data unless you intend to share the live database.
 
 The storage account must accept HTTPS access from Vercel. If it uses a private endpoint or selected-network firewall, determine a supported network-access solution rather than weakening restrictions blindly. The connection string requires shared key authorization. Do not change storage permissions or blob visibility merely to make the app deploy.
+
+## Bootstrap the first administrator
+
+On a trusted local terminal, clone or update this repository and run:
+
+    python3 -m venv .venv
+    source .venv/bin/activate
+    pip install azure-data-tables bcrypt
+    python scripts/seed_vcnity_admin.py
+
+Enter the existing Azure connection string at the hidden prompt, accept community ID VCNITY, enter the administrator's email and name, and choose a strong password. The script uses create-only semantics and will not overwrite an existing account. Do not put credentials in GitHub or share them in chat.
+
+The admin can then sign in at /pages/login.html. Public registration is currently disabled. Earlier alumni migration/seed utilities are legacy tools and must not be run against the live VCNITY account.
 
 ## 3. Enable native GitHub deployment and regression tests
 

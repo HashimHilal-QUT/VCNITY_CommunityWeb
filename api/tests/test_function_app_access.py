@@ -19,6 +19,7 @@ class ApiAccessTests(unittest.TestCase):
         response = self.client.get("/api/health")
         self.assertEqual(response.status_code, 200)
         self.assertIn("VCNITY Community Hub API is running", response.json()["message"])
+        self.assertEqual(response.json()["data"]["community_id"], backend.COMMUNITY_ID)
         self.assertEqual(response.headers["cache-control"], "no-store")
 
     def test_public_static_files(self):

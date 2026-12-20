@@ -1,7 +1,7 @@
-import json
+"""Safely bootstrap a VCNITY administrator without overwriting existing accounts."""
 import getpass
+import os
 from datetime import datetime, timezone
-from pathlib import Path
 from uuid import uuid4
 
 import bcrypt
@@ -9,101 +9,51 @@ from azure.core.exceptions import ResourceExistsError
 from azure.data.tables import TableServiceClient
 
 
-def utc_now_text():
-    return datetime.now(timezone.utc).isoformat()
-
-
-# local.settings.json is inside ../api
-settings_path = Path(__file__).resolve().parent.parent / "api" / "local.settings.json"
-
-if not settings_path.exists():
-    raise SystemExit(f"Cannot find settings file: {settings_path}")
-
-settings = json.loads(settings_path.read_text(encoding="utf-8"))
-values = settings["Values"]
-
-connection_string = values["AZURE_STORAGE_CONNECTION_STRING"]
-community_id = values.get("COMMUNITY_ID", "VCNITY-DEV")
-
-print()
-print("VCNITY Development Admin Setup")
-print("------------------------------")
-print(f"Community: {community_id}")
-print()
-
-email = input("Admin email: ").strip().lower()
-full_name = input("Admin full name: ").strip()
-password = getpass.getpass("Admin password: ")
-confirm_password = getpass.getpass("Confirm password: ")
-
-if not email:
-    raise SystemExit("Email is required.")
-
-if not full_name:
-    raise SystemExit("Full name is required.")
-
-if len(password) < 10:
-    raise SystemExit("Password must contain at least 10 characters.")
-
-if password != confirm_password:
-    raise SystemExit("Passwords do not match.")
-
-password_hash = bcrypt.hashpw(
-    password.encode("utf-8"),
-    bcrypt.gensalt(rounds=12),
-).decode("utf-8")
-
-service = TableServiceClient.from_connection_string(connection_string)
-
-try:
-    service.create_table("UserAccounts")
-except ResourceExistsError:
-    pass
-
-table = service.get_table_client("UserAccounts")
-
-# Check whether the account already exists
-existing = None
-
-try:
-    existing = table.get_entity(
-        partition_key=community_id,
-        row_key=email,
+def main():
+    print("VCNITY Administrator Setup")
+    connection_string = os.getenv("AZURE_STORAGE_CONNECTION_STRING") or getpass.getpass(
+        "Azure Storage connection string: "
     )
-except Exception:
-    pass
+    default_community = os.getenv("COMMUNITY_ID", "VCNITY")
+    community_id = input(f"Community ID [{default_community}]: ").strip() or default_community
+    email = input("Administrator email: ").strip().lower()
+    full_name = input("Administrator full name: ").strip()
+    password = getpass.getpass("Administrator password: ")
+    confirmation = getpass.getpass("Confirm password: ")
 
-entity = {
-    "PartitionKey": community_id,
-    "RowKey": email,
-    "user_id": (
-        existing.get("user_id")
-        if existing
-        else str(uuid4())
-    ),
-    "email": email,
-    "full_name": full_name,
-    "role": "admin",
-    "status": "approved",
-    "auth_method": "password",
-    "password_hash": password_hash,
-    "password_reset_required": False,
-    "created_at": (
-        existing.get("created_at")
-        if existing
-        else utc_now_text()
-    ),
-    "updated_at": utc_now_text(),
-}
+    if not connection_string or not email or not full_name:
+        raise SystemExit("Connection string, email and full name are required.")
+    if password != confirmation:
+        raise SystemExit("Passwords do not match.")
+    if len(password) < 15 or len(password.encode("utf-8")) > 72:
+        raise SystemExit("Use at least 15 characters and no more than 72 UTF-8 bytes.")
 
-table.upsert_entity(entity)
+    now = datetime.now(timezone.utc).isoformat()
+    entity = {
+        "PartitionKey": community_id,
+        "RowKey": email,
+        "user_id": str(uuid4()),
+        "email": email,
+        "full_name": full_name,
+        "role": "admin",
+        "status": "approved",
+        "auth_method": "password",
+        "password_hash": bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt(rounds=12)).decode("utf-8"),
+        "password_reset_required": False,
+        "created_at": now,
+        "updated_at": now,
+    }
 
-print()
-print("VCNITY admin account created successfully.")
-print("-------------------------------------------")
-print(f"Community : {community_id}")
-print(f"Email     : {email}")
-print(f"Name      : {full_name}")
-print("Role      : admin")
-print("Status    : approved")
-print()
+    with TableServiceClient.from_connection_string(connection_string) as service:
+        table = service.create_table_if_not_exists("UserAccounts")
+        try:
+            table.create_entity(entity)
+        except ResourceExistsError:
+            raise SystemExit("Account already exists. No changes made.")
+
+    print(f"Administrator {email} created in community {community_id}.")
+    print("Sign in using your chosen password.")
+
+
+if __name__ == "__main__":
+    main()

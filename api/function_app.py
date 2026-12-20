@@ -58,7 +58,7 @@ def route(*, route: str, methods: List[str]):
         return handler
     return decorate
 
-COMMUNITY_ID = os.getenv("COMMUNITY_ID", "NUST-KSA")
+COMMUNITY_ID = os.getenv("COMMUNITY_ID", "VCNITY")
 SESSION_HOURS = 8
 
 TABLE_USERS = "UserAccounts"
