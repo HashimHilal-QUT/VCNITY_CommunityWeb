@@ -1,5 +1,5 @@
 // Only public, fixed site assets may enter this cache. Pages and API data stay online.
-const CACHE_NAME = 'vcnity-static-v2';
+const CACHE_NAME = 'vcnity-static-v3';
 const ASSETS = [
   '/app.js',
   '/styles.css',

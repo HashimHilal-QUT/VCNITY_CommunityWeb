@@ -26,6 +26,7 @@ This QUT student-developed prototype explores how the digital community hub aspe
 It offers an accessible starting point for community organisations to:
 
 - **Discover and share events** — help people find activities and opportunities to participate.
+- **Request an account** — register with your email and a chosen password; an administrator approves access and assigns your role.
 - **Connect with members** — build relationships through a member-only directory.
 - **Share knowledge** — bring useful resources, ideas and learning together in one place.
 - **Support community leadership** — give authorised members tools to manage content and organise participation.

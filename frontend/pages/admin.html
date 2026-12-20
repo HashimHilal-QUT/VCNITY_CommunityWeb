@@ -57,6 +57,19 @@
         <div><span id="countKnowledge">0</span><p>Knowledge Resources</p></div>
       </section>
 
+      <section class="tool-panel registration-panel hidden" data-auth="admin" aria-labelledby="registration-review-heading">
+        <div class="tool-panel-heading">
+          <div>
+            <p class="eyebrow">Administrator only</p>
+            <h2 id="registration-review-heading">Registration requests (<span id="pendingRegistrationCount">0</span>)</h2>
+            <p class="muted">Review each request, choose one of the three roles, then approve or reject access. Registration does not automatically publish a member directory profile.</p>
+          </div>
+          <button type="button" id="refreshRegistrations" class="secondary">Refresh requests</button>
+        </div>
+        <p id="registrationReviewStatus" class="notice" role="status" aria-live="polite"></p>
+        <div id="registrationList" class="cards compact"></div>
+      </section>
+
       <section class="admin-layout" data-auth="contributor">
         <div class="tool-panel">
           <p class="eyebrow">Content management</p>
@@ -90,12 +103,12 @@
         <div class="tool-panel admin-disabled-surface" data-admin-only-controls>
           <p class="eyebrow">Administrator only</p>
           <h2>Community Member</h2>
-          <p class="muted">Create and maintain VCNITY community member profiles and access roles.</p>
+          <p class="muted">Maintain directory profiles and roles for approved accounts. New login accounts must register and be approved separately.</p>
           <input id="aId" type="hidden" />
           <div class="grid">
             <input id="aFullName" placeholder="Full name" />
-            <input id="aEmail" placeholder="Email" />
-            <input id="aMobile" placeholder="Mobile" />
+            <input id="aEmail" type="email" placeholder="name@vcnity.world" />
+            <input id="aMobile" placeholder="Mobile (optional)" />
             <input id="aGraduationYear" placeholder="Year joined" />
             <input id="aDegree" placeholder="Member type" />
             <input id="aDepartment" placeholder="Community / group" />

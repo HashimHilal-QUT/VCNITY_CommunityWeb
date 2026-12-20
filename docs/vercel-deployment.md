@@ -23,7 +23,7 @@ On a trusted local terminal, clone or update this repository and run:
 
 Enter the existing Azure connection string at the hidden prompt, accept community ID VCNITY, enter the administrator's email and name, and choose a strong password. The script uses create-only semantics and will not overwrite an existing account. Do not put credentials in GitHub or share them in chat.
 
-The admin can then sign in at /pages/login.html. Public registration is currently disabled. Earlier alumni migration/seed utilities are legacy tools and must not be run against the live VCNITY account.
+The admin can then sign in at /pages/login.html. Public registration is available at /pages/register.html. Any valid email domain is allowed; vcnity.world is the suggested domain. New requests are pending until an administrator approves and assigns Administrator, Contributor or Member in the Admin Dashboard. Registration does not send email or publish a directory profile automatically. Earlier alumni migration/seed utilities are legacy tools and must not be run against the live VCNITY account.
 
 ## 3. Enable native GitHub deployment and regression tests
 
@@ -40,6 +40,8 @@ Open GitHub Actions > VCNITY API regression tests to view test results. Use the 
 - Open the production Vercel URL and /api/health; the latter checks API startup, not storage.
 - Open /api/events to confirm storage reads; expect the existing event list.
 - Open /api/members without authentication; expect HTTP 401.
+- Submit a disposable registration request and confirm login is blocked until approved.
+- Sign in as an administrator, choose a role and approve the request. Verify the new user can log in with their chosen password; verify contributors and members cannot review registrations.
 - Sign in with an existing account; check member directory and knowledge resources.
 - Sign in as an administrator; check counts and verify test CRUD using disposable records only.
 - Test image upload (3 MiB maximum raw file due to Vercel request limits and base64 encoding), display of existing and new images, and PWA installation.

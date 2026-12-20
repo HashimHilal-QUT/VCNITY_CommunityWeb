@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Request an account for the VCNITY Community Hub." />
+  <meta name="theme-color" content="#444157" />
+  <title>Registration | VCNITY</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-page="register">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <nav class="topnav" aria-label="Primary navigation">
+    <a class="brand" href="/" aria-label="VCNITY home">
+      <img src="/assets/vcnity/VCNITY_logo.png" alt="VCNITY" class="brand-logo" />
+    </a>
+        <button
+      class="nav-toggle"
+      type="button"
+      aria-expanded="false"
+      aria-controls="primary-navigation"
+      aria-label="Open navigation"
+    >
+      <span class="nav-toggle-line" aria-hidden="true"></span>
+      <span class="nav-toggle-line" aria-hidden="true"></span>
+      <span class="nav-toggle-line" aria-hidden="true"></span>
+    </button>
+
+<div id="primary-navigation" class="nav-links">
+      <a href="/">Home</a>
+      <a href="/pages/events.html">Events</a>
+      <a data-requires="user" href="/pages/members.html">Member Directory</a>
+      <a data-requires="user" href="/pages/blogs.html">Knowledge Hub</a>
+      <a href="/pages/about.html">About</a>
+      <a href="/pages/charter.html">Charter</a>
+      <a data-requires="contributor" href="/pages/admin.html">Admin</a>
+      <a data-requires="guest" class="nav-login" href="/pages/login.html">Login</a>
+      <button data-requires="user" id="logoutButton" class="link-button nav-login" type="button">Logout</button>
+    </div>
+  </nav>
+
+  <main id="main-content" class="auth-shell">
+    <section class="auth-panel" aria-labelledby="registration-heading">
+      <p class="eyebrow">Join the community</p>
+      <h1 id="registration-heading">Register with VCNITY</h1>
+      <p class="muted">Create an account request. An administrator will review it and assign your access before you can sign in.</p>
+
+      <div data-auth="guest">
+        <form id="registrationForm" class="grid one-col" method="post" action="/api/register">
+          <label class="field-label" for="registrationName">Full name</label>
+          <input id="registrationName" name="full_name" type="text" autocomplete="name" maxlength="150" required />
+          <label class="field-label" for="registrationEmail">Email address</label>
+          <input id="registrationEmail" name="email" type="email" placeholder="you@vcnity.world" autocomplete="email" maxlength="254" required />
+          <p class="muted">Any valid email domain is accepted during the prototype phase.</p>
+          <label class="field-label" for="registrationPassword">Password</label>
+          <input id="registrationPassword" name="password" type="password" autocomplete="new-password" minlength="15" required aria-describedby="registrationPasswordHelp" />
+          <p class="muted" id="registrationPasswordHelp">At least 15 characters; no more than 72 UTF-8 bytes.</p>
+          <label class="field-label" for="registrationConfirm">Confirm password</label>
+          <input id="registrationConfirm" type="password" autocomplete="new-password" minlength="15" required />
+          <button id="registerButton" type="submit">Submit registration</button>
+        </form>
+        <p id="registrationStatus" class="notice" role="status" aria-live="polite"></p>
+        <div id="registrationSubmitted" class="hidden">
+          <p>Your request is pending. Return to the login page after your administrator confirms approval.</p>
+        </div>
+        <p class="muted">Already have an account? <a href="/pages/login.html">Sign in</a>.</p>
+      </div>
+
+      <div data-auth="user" class="hidden">
+        <p>You are already signed in.</p>
+        <a class="button button-primary" href="/">Return to the community hub</a>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

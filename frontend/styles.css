@@ -1214,3 +1214,11 @@ textarea:disabled {
     padding-top: 78px;
   }
 }
+
+/* Registration requests use the existing admin and auth surfaces. */
+.registration-panel { margin: 0 0 24px; }
+.registration-panel.hidden { display: none; }
+.registration-panel .tool-panel-heading { margin-bottom: 12px; }
+.registration-request .item-body select { margin-top: 6px; }
+.registration-request .actions { margin-top: 12px; }
+#registrationForm .muted { margin: 0 0 6px; }

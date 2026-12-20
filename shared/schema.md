@@ -10,7 +10,7 @@ The deployed FastAPI backend uses `COMMUNITY_ID=VCNITY` by default. All active A
 | Events | VCNITY | Event ID | Event records |
 | BlogPosts | VCNITY | Knowledge item ID | Knowledge Hub records |
 
-User roles in the current backend include admin, contributor, member and reader. Public registration is currently disabled. UserAccounts contains password hashes, never plaintext passwords.
+User roles are admin (Administrator), contributor (Contributor), and member (Member); legacy reader accounts are treated as member. Public registration creates a pending UserAccounts row with no assigned role and a bcrypt password hash. Only an administrator can approve a pending registration and assign a role, or reject it. Approved accounts can sign in; pending, rejected, and suspended accounts cannot. Directory profiles remain separate and can be created by administrators, without changing registered passwords. UserAccounts contains password hashes, never plaintext passwords.
 
 Active blob containers:
 - images: uploaded content images

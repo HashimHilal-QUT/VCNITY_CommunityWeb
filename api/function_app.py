@@ -20,7 +20,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 import bcrypt
-from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError
+from azure.core import MatchConditions
+from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError, ResourceModifiedError
 from azure.data.tables import TableServiceClient
 from azure.storage.blob import BlobServiceClient, ContentSettings
 
@@ -71,7 +72,7 @@ BLOB_SITE_IMAGES = "site-images"
 
 ROLE_ADMIN = "admin"
 ROLE_CONTRIBUTOR = "contributor"
-ROLE_READER = "reader"
+ROLE_READER = "reader"  # Backwards compatibility for existing reader accounts.
 ROLE_MEMBER = "member"
 USER_ROLES = {
     ROLE_ADMIN,
@@ -201,32 +202,60 @@ def get_user(email: str) -> Optional[Dict[str, Any]]:
         return None
 
 
-def save_user(email: str, full_name: str, password: str, role: str = ROLE_READER, status: str = "approved") -> Dict[str, Any]:
+def validate_registration(email: Any, full_name: Any, password: Any):
     email = normalize_email(email)
-    if not email or not password:
-        raise ValueError("Email and password are required.")
-    role = clean(role).lower() or ROLE_READER
+    full_name = clean(full_name)
+    # Permit all normal email domains while rejecting Azure Table key delimiters.
+    email_pattern = r"[A-Za-z0-9.!$%&'*+=^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?"
+    if len(email) > 254 or not re.fullmatch(email_pattern, email) or "." not in email.rsplit("@", 1)[-1]:
+        raise ValueError("Enter a valid email address.")
+    if not full_name or len(full_name) > 150:
+        raise ValueError("Full name is required (maximum 150 characters).")
+    if not isinstance(password, str) or len(password) < 15 or len(password.encode("utf-8")) > 72:
+        raise ValueError("Use at least 15 characters and at most 72 UTF-8 bytes for your password.")
+    return email, full_name, password
+
+
+def normalize_user_role(value: Any) -> str:
+    role = clean(value).lower()
+    if role == ROLE_READER:
+        return ROLE_MEMBER
+    return role if role in USER_ROLES else ROLE_MEMBER
+
+
+def approved_role(value: Any) -> str:
+    role = clean(value).lower()
+    if role not in USER_ROLES:
+        raise ValueError("Choose Administrator, Contributor or Member.")
+    return role
+
+
+def save_user(email: str, full_name: str, password: str, role: str = ROLE_MEMBER,
+              status: str = "approved") -> Dict[str, Any]:
+    email, full_name, password = validate_registration(email, full_name, password)
+    if status == "pending":
+        role = ""  # No role until an administrator approves the request.
+    elif status == "approved":
+        role = approved_role(role)
+    else:
+        raise ValueError("Invalid account status.")
+    now = utc_now_text()
     entity = {
         "PartitionKey": COMMUNITY_ID,
         "RowKey": email,
         "user_id": str(uuid4()),
         "email": email,
-        "full_name": clean(full_name) or email,
+        "full_name": full_name,
         "role": role,
-        "status": clean(status) or "approved",
+        "status": status,
+        "auth_method": "password",
         "password_hash": hash_password(password),
-        "created_at": utc_now_text(),
-        "updated_at": utc_now_text(),
+        "created_at": now,
+        "updated_at": now,
     }
-    table(TABLE_USERS).upsert_entity(entity)
+    # Never overwrite an existing login, including an administrator account.
+    table(TABLE_USERS).create_entity(entity)
     return entity
-
-
-def normalize_user_role(value: Any) -> str:
-    role = clean(value).lower()
-    if role in {ROLE_ADMIN, ROLE_CONTRIBUTOR, ROLE_MEMBER}:
-        return role
-    return ROLE_MEMBER
 
 
 def member_status_to_user_status(value: Any) -> str:
@@ -275,135 +304,31 @@ def sync_member_user(
     previous_email: str = "",
     previous_mobile: str = "",
 ) -> Optional[Dict[str, Any]]:
-
+    # Profiles are distinct from login accounts. Never derive passwords from mobile numbers.
     email = normalize_email(member.get("email", ""))
-    mobile = clean(member.get("mobile"))
-
-    previous_email = normalize_email(previous_email)
-    previous_mobile = clean(previous_mobile)
-
-    if not email or not mobile:
-        return None
-
-    email_changed = bool(
-        previous_email
-        and previous_email != email
-    )
-
-    mobile_changed = bool(
-        previous_mobile
-        and previous_mobile != mobile
-    )
-
-    users_table = table(TABLE_USERS)
-
-    # Preserve identity information from the old account if
-    # the member's email/username has changed.
-    old_user: Dict[str, Any] = {}
-
-    if email_changed:
-        try:
-            old_user = dict(
-                users_table.get_entity(
-                    partition_key=COMMUNITY_ID,
-                    row_key=previous_email,
-                )
-            )
-        except ResourceNotFoundError:
-            old_user = {}
-
-    # There may already be an account using the new email.
-    existing_new_user = get_user(email) or {}
-
-    # Prefer the existing account at the new email.
-    # Otherwise preserve the old account's identity fields.
-    existing = existing_new_user or old_user
-
-    entity = {
-        **existing,
-
+    existing = get_user(email)
+    if not existing or clean(existing.get("status")) not in ("approved", "suspended"):
+        return None  # Registration still requires explicit administrator approval.
+    if existing.get("linked_member_id") and existing["linked_member_id"] != member.get("member_id"):
+        raise ValueError("This account is already linked to another member profile.")
+    changes = {
         "PartitionKey": COMMUNITY_ID,
         "RowKey": email,
-
-        "user_id": (
-            clean(existing.get("user_id"))
-            or str(uuid4())
-        ),
-
-        "email": email,
-
-        "full_name": (
-            clean(member.get("full_name"))
-            or clean(existing.get("full_name"))
-            or email
-        ),
-
-        "mobile": mobile,
-
-        "role": normalize_user_role(
-            member.get("role")
-        ),
-
-        "status": member_status_to_user_status(
-            member.get("status")
-            or existing.get("status")
-        ),
-
-        "auth_method": "password",
-
-        # Current VCNITY authentication strategy:
-        # username = email
-        # password = mobile number
-        "password_hash": hash_password(mobile),
-
-        "password_reset_required": False,
-
-        "linked_member_id": clean(
-            member.get("member_id")
-            or existing.get("linked_member_id")
-        ),
-
-        "created_at": (
-            clean(existing.get("created_at"))
-            or utc_now_text()
-        ),
-
+        "full_name": clean(member.get("full_name")) or existing.get("full_name", email),
+        "mobile": clean(member.get("mobile")),
+        "role": normalize_user_role(member.get("role")),
+        "status": member_status_to_user_status(member.get("status")),
+        "linked_member_id": clean(member.get("member_id")),
         "updated_at": utc_now_text(),
     }
+    # Merge only profile metadata; the registered password hash is untouched.
+    table(TABLE_USERS).update_entity(changes)
+    return {**existing, **changes}
 
-    # -------------------------------------------------
-    # Save account under CURRENT email
-    # -------------------------------------------------
-    users_table.upsert_entity(entity)
-
-    # -------------------------------------------------
-    # Email changed:
-    # remove OLD username/account and sessions
-    # -------------------------------------------------
-    if email_changed:
-        try:
-            users_table.delete_entity(
-                partition_key=COMMUNITY_ID,
-                row_key=previous_email,
-            )
-        except ResourceNotFoundError:
-            pass
-
-        delete_sessions_for_email(previous_email)
-
-    # -------------------------------------------------
-    # Mobile changed:
-    # password changed, therefore invalidate any
-    # sessions belonging to the current/new email.
-    # -------------------------------------------------
-    if mobile_changed:
-        delete_sessions_for_email(email)
-
-    return entity
 
 def create_session(user: Dict[str, Any], req: ApiRequest) -> Dict[str, Any]:
     session_id = secrets.token_urlsafe(32)
-    role = clean(user.get("role") or ROLE_MEMBER).lower()
+    role = normalize_user_role(user.get("role"))
     entity = {
         "PartitionKey": COMMUNITY_ID,
         "RowKey": session_id,
@@ -451,8 +376,12 @@ def current_user(req: ApiRequest) -> Optional[Dict[str, Any]]:
             return None
     except Exception:
         return None
-    user = get_user(session.get("email", "")) or {}
-    role = clean(user.get("role") or session.get("role") or ROLE_MEMBER).lower()
+    user = get_user(session.get("email", ""))
+    if not user or clean(user.get("status")) != "approved":
+        return None
+    if clean(user.get("user_id")) != clean(session.get("user_id")):
+        return None
+    role = normalize_user_role(user.get("role"))
     return {
         "email": normalize_email(user.get("email") or session.get("email")),
         "user_id": clean(user.get("user_id") or session.get("user_id")),
@@ -804,10 +733,12 @@ def upsert_member(
             "Email is required."
         )
 
-    if not entity["mobile"]:
-        raise ValueError(
-            "Mobile number is required."
-        )
+    # An existing login identity cannot be moved or overwritten by editing a profile.
+    if previous_email and previous_email != entity["email"] and get_user(previous_email):
+        raise ValueError("The email of a linked login account cannot be changed here.")
+    linked = get_user(entity["email"])
+    if linked and linked.get("linked_member_id") and linked["linked_member_id"] != member_id:
+        raise ValueError("This account is already linked to another member profile.")
 
     # -------------------------------------------------
     # Save updated member profile
@@ -855,8 +786,9 @@ def delete_member_and_user(member_id: str) -> None:
         row_key=member_id,
     )
 
-    # Delete login
-    if email:
+    # Delete only a login actually linked to this profile; unrelated registrations remain intact.
+    linked = get_user(email) if email else None
+    if linked and linked.get("linked_member_id") == member_id:
         try:
             table(TABLE_USERS).delete_entity(
                 partition_key=COMMUNITY_ID,
@@ -881,7 +813,75 @@ def health(req: ApiRequest) -> Response:
 
 @route(route="register", methods=["POST"])
 def register(req: ApiRequest) -> Response:
-    return fail("Registration is disabled. Member accounts are managed by VCNITY administrators.", 410)
+    try:
+        data = body(req)
+        save_user(data.get("email", ""), data.get("full_name", ""), data.get("password", ""), status="pending")
+        return ok({"status": "pending"}, "Registration submitted. An administrator must approve your account before you can sign in.", 201)
+    except ResourceExistsError:
+        return fail("An account or registration request already exists for this email.", 409)
+    except ValueError as e:
+        return fail(str(e), 400)
+    except Exception:
+        return fail("Unable to complete registration.", 503)
+
+
+@route(route="registrations", methods=["GET"])
+def registrations(req: ApiRequest) -> Response:
+    try:
+        require_role(req, [ROLE_ADMIN])
+        rows = list_table_rows(TABLE_USERS)
+        pending = [
+            {"email": row.get("email", ""), "full_name": row.get("full_name", ""),
+             "status": "pending", "created_at": row.get("created_at", "")}
+            for row in rows if row.get("status") == "pending"
+        ]
+        pending.sort(key=lambda row: row["created_at"])
+        return ok(pending, "Pending registrations loaded.")
+    except PermissionError as e:
+        return fail(str(e), 401 if str(e) == "Login required" else 403)
+    except Exception:
+        return fail("Unable to load registrations.", 503)
+
+
+@route(route="registrations/review", methods=["POST"])
+def review_registration(req: ApiRequest) -> Response:
+    try:
+        reviewer = require_role(req, [ROLE_ADMIN])
+        data = body(req)
+        email = normalize_email(data.get("email"))
+        decision = clean(data.get("decision"))
+        if not email or decision not in ("approve", "reject"):
+            raise ValueError("Select a registration and choose approve or reject.")
+        role = approved_role(data.get("role")) if decision == "approve" else ""
+        users_table = table(TABLE_USERS)
+        entity = users_table.get_entity(partition_key=COMMUNITY_ID, row_key=email)
+        if entity.get("status") != "pending":
+            return fail("This request is no longer pending.", 409)
+        now = utc_now_text()
+        changes = {
+            "PartitionKey": COMMUNITY_ID,
+            "RowKey": email,
+            "role": role,
+            "status": "approved" if decision == "approve" else "rejected",
+            "reviewed_by": reviewer.get("email", ""),
+            "reviewed_at": now,
+            "updated_at": now,
+        }
+        # ETag prevents two administrators from reviewing the same request concurrently.
+        users_table.update_entity(changes, etag=entity.metadata["etag"],
+                                  match_condition=MatchConditions.IfNotModified)
+        return ok({"email": email, "status": changes["status"], "role": role},
+                  "Account approved." if decision == "approve" else "Registration rejected.")
+    except PermissionError as e:
+        return fail(str(e), 401 if str(e) == "Login required" else 403)
+    except ResourceNotFoundError:
+        return fail("Registration not found.", 404)
+    except ResourceModifiedError:
+        return fail("The request changed. Refresh the list and try again.", 409)
+    except ValueError as e:
+        return fail(str(e), 400)
+    except Exception:
+        return fail("Unable to review registration.", 503)
 
 
 @route(route="auth/login", methods=["POST"])
@@ -890,10 +890,12 @@ def login(req: ApiRequest) -> Response:
     user = get_user(data.get("email", ""))
     if not user or not verify_password(data.get("password", ""), clean(user.get("password_hash"))):
         return fail("Invalid email or password.", 401)
-    if clean(user.get("status") or "approved") != "approved":
-        return fail("User is not approved.", 403)
+    if clean(user.get("status")) != "approved":
+        message = "Your registration is awaiting administrator approval." if user.get("status") == "pending" else "Your account is not approved for access."
+        return fail(message, 403)
     session = create_session(user, req)
     safe_user = remove_storage_keys(user)
+    safe_user["role"] = normalize_user_role(user.get("role"))
     return ok(
         {
             "session_id": session["session_id"],
@@ -995,13 +997,14 @@ def knowledge_item(req: ApiRequest) -> Response:
 def members(req: ApiRequest) -> Response:
     try:
         if req.method == "GET":
-            require_login(req)
+            user = require_login(req)
             p = req.params
+            admin_view = p.get("admin") == "1" and user.get("role") == ROLE_ADMIN
             rows = []
             for profile in list_table_rows(TABLE_MEMBERS):
                 status = clean(profile.get("status") or "active")
                 visibility = clean(profile.get("visibility") or "visible")
-                if status not in ("", "active") or visibility not in ("", "visible"):
+                if not admin_view and (status not in ("", "active") or visibility not in ("", "visible")):
                     continue
                 if not contains(profile.get("full_name"), p.get("name", "")):
                     continue
@@ -1019,7 +1022,7 @@ def members(req: ApiRequest) -> Response:
                     continue
                 if not contains(profile.get("skills"), p.get("skills", "")):
                     continue
-                rows.append(public_member(profile))
+                rows.append(remove_storage_keys(profile) if admin_view else public_member(profile))
             rows.sort(key=lambda x: clean(x.get("full_name")).lower())
             return ok(rows, "Members loaded.")
 
@@ -1148,13 +1151,15 @@ def users(req: ApiRequest) -> Response:
         user = save_user(
             email=data.get("email", ""),
             full_name=data.get("full_name", ""),
-            password=data.get("password", "ChangeMe123!"),
-            role=data.get("role", ROLE_READER),
-            status=data.get("status", "approved"),
+            password=data.get("password", ""),
+            role=data.get("role", ROLE_MEMBER),
+            status="approved",
         )
         return ok(remove_storage_keys(user), "User created.", 201)
     except PermissionError as e:
         return fail(str(e), 401 if str(e) == "Login required" else 403)
+    except ResourceExistsError:
+        return fail("An account or registration request already exists for this email.", 409)
     except ValueError as e:
         return fail(str(e), 400)
     except Exception:

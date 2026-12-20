@@ -24,7 +24,7 @@ class ApiAccessTests(unittest.TestCase):
 
     def test_public_static_files(self):
         for path in ("/", "/index.html", "/app.js", "/manifest.json", "/service-worker.js",
-                     "/pages/login.html", "/icons/icon-192.png"):
+                     "/pages/login.html", "/pages/register.html", "/icons/icon-192.png"):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 200)
         self.assertEqual(self.client.get("/api/not-an-endpoint").status_code, 404)
@@ -36,17 +36,24 @@ class ApiAccessTests(unittest.TestCase):
         self.assertEqual(response.json()["data"][0]["id"], "1")
 
     def test_private_endpoints(self):
-        for path in ("auth/me", "knowledge", "members", "users", "dashboard/summary"):
+        for path in ("auth/me", "knowledge", "members", "users", "registrations", "dashboard/summary"):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get("/api/" + path).status_code, 401)
 
-    def test_registration_disabled(self):
-        self.assertEqual(self.client.post("/api/register", json={}).status_code, 410)
+    def test_registration_page_has_no_role_selector(self):
+        html = self.client.get("/pages/register.html").text
+        self.assertIn("you@vcnity.world", html)
+        self.assertIn('id="registrationForm"', html)
+        self.assertNotIn('<select', html)
+        self.assertNotIn('name="role"', html)
+
+    def test_registration_requires_valid_data(self):
+        self.assertEqual(self.client.post("/api/register", json={}).status_code, 400)
 
     def test_no_login_mutations(self):
         for path, method in (("events", "POST"), ("events/abc", "PUT"), ("knowledge/abc", "DELETE"),
                              ("members", "POST"), ("members/abc", "PUT"), ("media/upload", "POST"),
-                             ("users", "POST")):
+                             ("users", "POST"), ("registrations/review", "POST")):
             with self.subTest(path=path, method=method):
                 self.assertEqual(self.client.request(method, "/api/" + path, json={}).status_code, 401)
 
@@ -91,16 +98,25 @@ class ApiAccessTests(unittest.TestCase):
         self.assertEqual(response.json()["data"]["session_id"], "fake-session")
         self.assertNotIn("password_hash", response.json()["data"]["user"])
 
-    def test_sync_member_user_preserves_schema(self):
-        with patch.object(backend, "get_user", return_value={}), \
-             patch.object(backend, "hash_password", return_value="hashed"), \
+    def test_sync_member_user_preserves_chosen_password(self):
+        existing = {"email": "test@example.com", "password_hash": "user-selected-hash",
+                    "status": "approved", "role": "member"}
+        with patch.object(backend, "get_user", return_value=existing), \
              patch.object(backend, "table") as table:
             result = backend.sync_member_user({"member_id": "member-1", "email": "Test@Example.com",
                                                "mobile": "1234567", "role": "contributor", "status": "active"})
         self.assertEqual(result["RowKey"], "test@example.com")
         self.assertEqual(result["linked_member_id"], "member-1")
-        self.assertEqual(result["password_hash"], "hashed")
-        table.return_value.upsert_entity.assert_called_once_with(result)
+        self.assertEqual(result["password_hash"], "user-selected-hash")
+        self.assertNotIn("password_hash", table.return_value.update_entity.call_args.args[0])
+
+    def test_member_profile_cannot_approve_pending_registration(self):
+        with patch.object(backend, "get_user", return_value={"status": "pending"}), \
+             patch.object(backend, "table") as table:
+            result = backend.sync_member_user({"member_id": "member-1", "email": "test@example.com",
+                                               "mobile": "1234567", "role": "admin", "status": "active"})
+        self.assertIsNone(result)
+        table.assert_not_called()
 
     def test_site_image_bytes(self):
         with patch.object(backend, "blob_service") as service:
@@ -116,6 +132,168 @@ class ApiAccessTests(unittest.TestCase):
             response = self.client.post("/api/auth/login", json={"email": "x@example.com"})
         self.assertEqual(response.status_code, 503)
         self.assertNotIn("secret-connection-details", response.text)
+
+
+class FakeEntity(dict):
+    def __init__(self, data, revision=1):
+        super().__init__(data)
+        self.metadata = {"etag": str(revision)}
+
+
+class FakeTable:
+    def __init__(self):
+        self.rows = {}
+
+    def create_entity(self, entity):
+        key = (entity["PartitionKey"], entity["RowKey"])
+        if key in self.rows:
+            raise backend.ResourceExistsError("duplicate")
+        self.rows[key] = FakeEntity(entity)
+
+    def get_entity(self, partition_key, row_key):
+        try:
+            row = self.rows[(partition_key, row_key)]
+            return FakeEntity(row, row.metadata["etag"])
+        except KeyError:
+            raise backend.ResourceNotFoundError("missing")
+
+    def query_entities(self, query_filter, parameters):
+        return [row for (partition, _), row in self.rows.items()
+                if partition == parameters["partition"] and
+                ("email" not in parameters or row.get("email") == parameters["email"])]
+
+    def update_entity(self, entity, etag=None, match_condition=None):
+        key = (entity["PartitionKey"], entity["RowKey"])
+        row = self.get_entity(*key)
+        if etag is not None and row.metadata["etag"] != etag:
+            raise backend.ResourceModifiedError("changed")
+        self.rows[key] = FakeEntity({**row, **entity}, int(row.metadata["etag"]) + 1)
+
+    def upsert_entity(self, entity):
+        key = (entity["PartitionKey"], entity["RowKey"])
+        if key in self.rows:
+            self.update_entity(entity)
+        else:
+            self.create_entity(entity)
+
+
+class RegistrationTests(unittest.TestCase):
+    password = "prototype-test-password"
+    admin_email = "administrator@vcnity.world"
+
+    def setUp(self):
+        self.client = TestClient(app)
+        self.tables = {backend.TABLE_USERS: FakeTable(), backend.TABLE_SESSIONS: FakeTable(),
+                       backend.TABLE_MEMBERS: FakeTable(), backend.TABLE_EVENTS: FakeTable(),
+                       backend.TABLE_KNOWLEDGE: FakeTable()}
+        patches = [
+            patch.object(backend, "table", side_effect=lambda name: self.tables[name]),
+            patch.object(backend, "hash_password", side_effect=lambda pw: "testhash:" + pw),
+            patch.object(backend, "verify_password", side_effect=lambda pw, h: h == "testhash:" + pw),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(self.client.close)
+        backend.save_user(self.admin_email, "Administrator", self.password, "admin")
+        self.admin_headers = self.sign_in(self.admin_email)
+
+    def sign_in(self, email):
+        response = self.client.post("/api/auth/login", json={"email": email, "password": self.password})
+        self.assertEqual(response.status_code, 200)
+        return {"X-Session-Id": response.json()["data"]["session_id"]}
+
+    def register(self, email, **extra):
+        return self.client.post("/api/register", json={
+            "full_name": "New Member", "email": email, "password": self.password, **extra
+        })
+
+    def review(self, email, role="member", decision="approve", headers=None):
+        return self.client.post("/api/registrations/review",
+                                headers=self.admin_headers if headers is None else headers,
+                                json={"email": email, "decision": decision, "role": role})
+
+    def test_public_registration_ignores_role_and_status_and_requires_approval(self):
+        email = "new@example.org"
+        response = self.register(email, role="admin", status="approved")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["data"], {"status": "pending"})
+        row = backend.get_user(email)
+        self.assertEqual(row["status"], "pending")
+        self.assertEqual(row["role"], "")
+        self.assertNotIn(self.password, response.text)
+        pending_login = self.client.post("/api/auth/login", json={"email": email, "password": self.password})
+        self.assertEqual(pending_login.status_code, 403)
+        self.assertEqual(self.register(email).status_code, 409)
+        pending_list = self.client.get("/api/registrations", headers=self.admin_headers)
+        self.assertEqual(pending_list.status_code, 200)
+        self.assertEqual(pending_list.json()["data"][0]["email"], email)
+        self.assertNotIn("password_hash", pending_list.text)
+        self.assertEqual(self.review(email, "member").status_code, 200)
+        self.assertEqual(self.client.get("/api/registrations", headers=self.admin_headers).json()["data"], [])
+        headers = self.sign_in(email)
+        me = self.client.get("/api/auth/me", headers=headers)
+        self.assertEqual(me.json()["data"]["role"], "member")
+        self.assertEqual(self.client.get("/api/members", headers=headers).status_code, 200)
+        self.assertEqual(self.client.post("/api/events", headers=headers, json={"title": "No"}).status_code, 403)
+
+    def test_only_admin_can_review_and_assign_three_roles(self):
+        contributor = "contributor@example.org"
+        member = "member@example.net"
+        new_admin = "second-admin@vcnity.world"
+        for email, role in ((contributor, "contributor"), (member, "member"), (new_admin, "admin")):
+            self.assertEqual(self.register(email).status_code, 201)
+            self.assertEqual(self.review(email, "reader").status_code, 400)
+            self.assertEqual(self.review(email, role).status_code, 200)
+            self.assertEqual(backend.get_user(email)["role"], role)
+        for user in (contributor, member):
+            headers = self.sign_in(user)
+            self.assertEqual(self.client.get("/api/registrations", headers=headers).status_code, 403)
+            self.assertEqual(self.review("pending@example.org", headers=headers).status_code, 403)
+        self.assertEqual(self.client.get("/api/registrations").status_code, 401)
+        self.assertEqual(self.review("pending@example.org", headers={}).status_code, 401)
+        self.assertEqual(self.client.post("/api/events", headers=self.sign_in(contributor),
+                                          json={"title": "Allowed"}).status_code, 201)
+        self.assertEqual(self.client.get("/api/registrations", headers=self.sign_in(new_admin)).status_code, 200)
+
+    def test_rejected_request_cannot_login_or_be_reviewed_twice(self):
+        email = "rejected@example.net"
+        self.assertEqual(self.register(email).status_code, 201)
+        self.assertEqual(self.review(email, decision="reject").status_code, 200)
+        self.assertEqual(self.review(email).status_code, 409)
+        self.assertEqual(backend.get_user(email)["status"], "rejected")
+        self.assertEqual(self.client.post("/api/auth/login", json={"email": email,
+                                                                  "password": self.password}).status_code, 403)
+
+    def test_duplicate_admin_registration_does_not_overwrite(self):
+        before = backend.get_user(self.admin_email)
+        self.assertEqual(self.register(self.admin_email, role="member").status_code, 409)
+        self.assertEqual(backend.get_user(self.admin_email), before)
+
+    def test_invalid_email_and_password_rejected(self):
+        for email in ("bad email", "bad/example@domain.org", "invalid@domain"):
+            self.assertEqual(self.register(email).status_code, 400)
+        self.assertEqual(self.register("valid@example.org", password="short").status_code, 400)
+
+    def test_pending_or_suspended_account_cannot_use_existing_session(self):
+        email = "suspended@example.org"
+        self.register(email)
+        self.review(email)
+        headers = self.sign_in(email)
+        user = backend.get_user(email)
+        self.tables[backend.TABLE_USERS].update_entity({
+            "PartitionKey": backend.COMMUNITY_ID, "RowKey": email, "status": "suspended"
+        })
+        self.assertEqual(self.client.get("/api/auth/me", headers=headers).status_code, 401)
+
+    def test_legacy_reader_signs_in_as_member(self):
+        email = "legacy@example.org"
+        backend.save_user(email, "Legacy", self.password, "member")
+        self.tables[backend.TABLE_USERS].update_entity({
+            "PartitionKey": backend.COMMUNITY_ID, "RowKey": email, "role": "reader"
+        })
+        headers = self.sign_in(email)
+        self.assertEqual(self.client.get("/api/auth/me", headers=headers).json()["data"]["role"], "member")
 
 
 if __name__ == "__main__":

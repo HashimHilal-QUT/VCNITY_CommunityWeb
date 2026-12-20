@@ -16,12 +16,15 @@ function isLoggedIn() {
 }
 
 function role() {
-  return (currentUser?.role || '').toLowerCase();
+  const value = (currentUser?.role || '').toLowerCase();
+  return value === 'reader' ? 'member' : value;
 }
 
 function canContribute() {
   return ['admin', 'contributor'].includes(role());
 }
+
+const roleLabels = { admin: 'Administrator', contributor: 'Contributor', member: 'Member' };
 
 function isAdmin() {
   return role() === 'admin';
@@ -98,7 +101,7 @@ function renderAuthState() {
     node.tabIndex = allowed ? 0 : -1;
   });
   document.querySelectorAll('[data-user-summary]').forEach((node) => {
-    node.textContent = isLoggedIn() ? `${currentUser.full_name || currentUser.email} (${role()})` : '';
+    node.textContent = isLoggedIn() ? `${currentUser.full_name || currentUser.email} (${roleLabels[role()] || role()})` : '';
   });
 }
 
@@ -151,7 +154,7 @@ function renderMembers(items, admin = false) {
         ${a.skills ? `<p>${escapeHtml(a.skills)}</p>` : ''}
         ${a.linkedin_url ? `<p><a href="${escapeHtml(a.linkedin_url)}" target="_blank" rel="noopener">LinkedIn</a></p>` : ''}
       </div>
-      ${admin ? renderAdminActions('alumni', a.member_id, disableActions) : ''}
+      ${admin ? renderAdminActions('members', a.member_id, disableActions) : ''}
     </article>
   `).join('');
 }
@@ -252,7 +255,9 @@ async function loadMembers(target = 'memberList') {
     setHtml(target, '<p class="notice">Please sign in to search the member directory.</p>');
     return;
   }
-  const data = await request(`/members?${memberParams().toString()}`);
+  const params = memberParams();
+  if (target === 'adminMemberList' && isAdmin()) params.set('admin', '1');
+  const data = await request(`/members?${params.toString()}`);
   if (!data.success) {
     setHtml(target, `<p class="error">${escapeHtml(data.message || 'Unable to load members.')}</p>`);
     return;
@@ -279,7 +284,108 @@ async function login() {
   localStorage.setItem('vcnity_user', JSON.stringify(currentUser));
   renderAuthState();
   const next = new URLSearchParams(window.location.search).get('next');
-  window.location.href = next || '/';
+  window.location.href = next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? next : '/';
+}
+
+async function register(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (!form.reportValidity()) return;
+  const password = el('registrationPassword').value;
+  if (password !== el('registrationConfirm').value) {
+    setText('registrationStatus', 'Passwords do not match.');
+    return;
+  }
+  if (new TextEncoder().encode(password).length > 72) {
+    setText('registrationStatus', 'Password must not exceed 72 UTF-8 bytes.');
+    return;
+  }
+  const button = el('registerButton');
+  button.disabled = true;
+  setText('registrationStatus', 'Submitting registration...');
+  try {
+    const data = await request('/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        full_name: el('registrationName').value,
+        email: el('registrationEmail').value,
+        password
+      })
+    });
+    setText('registrationStatus', data.message || 'Unable to submit registration.');
+    if (data.success) {
+      form.reset();
+      form.classList.add('hidden');
+      show('registrationSubmitted', true);
+    }
+  } catch (_) {
+    setText('registrationStatus', 'Unable to submit registration. Please try again.');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function loadRegistrations() {
+  if (!isAdmin()) return;
+  try {
+    const data = await request('/registrations');
+    if (!data.success) {
+      setText('registrationReviewStatus', data.message || 'Unable to load registrations.');
+      return;
+    }
+    const items = Array.isArray(data.data) ? data.data : [];
+    setText('pendingRegistrationCount', String(items.length));
+    setHtml('registrationList', items.length ? items.map((item, index) => `
+      <article class="item registration-request">
+        <div class="item-body">
+          <span class="badge">Pending approval</span>
+          <h3>${escapeHtml(item.full_name)}</h3>
+          <p>${escapeHtml(item.email)}</p>
+          <label class="field-label" for="reviewRole${index}">Assign role</label>
+          <select id="reviewRole${index}" data-review-role aria-label="Assign account role">
+            <option value="">Select a role</option>
+            <option value="member">Member</option>
+            <option value="contributor">Contributor</option>
+            <option value="admin">Administrator</option>
+          </select>
+          <div class="actions" data-review-email="${escapeHtml(item.email)}">
+            <button type="button" data-review-decision="approve">Approve</button>
+            <button type="button" data-review-decision="reject" class="danger">Reject</button>
+          </div>
+        </div>
+      </article>`).join('') : '<p class="notice">No pending registrations.</p>');
+  } catch (_) {
+    setText('registrationReviewStatus', 'Unable to load registrations. Try again.');
+  }
+}
+
+async function reviewRegistration(button) {
+  if (!isAdmin() || button.disabled) return;
+  const actions = button.closest('[data-review-email]');
+  const card = actions.closest('.registration-request');
+  const role = card.querySelector('[data-review-role]').value;
+  const decision = button.dataset.reviewDecision;
+  if (decision === 'approve' && !role) {
+    setText('registrationReviewStatus', 'Select a role before approving.');
+    card.querySelector('[data-review-role]').focus();
+    return;
+  }
+  if (decision === 'reject' && !window.confirm('Reject this registration request?')) return;
+  const buttons = actions.querySelectorAll('button');
+  buttons.forEach(node => { node.disabled = true; });
+  setText('registrationReviewStatus', 'Saving decision...');
+  try {
+    const data = await request('/registrations/review', {
+      method: 'POST',
+      body: JSON.stringify({ email: actions.dataset.reviewEmail, decision, role })
+    });
+    setText('registrationReviewStatus', data.message || 'Unable to review request.');
+    if (data.success || data.httpStatus === 409) await loadRegistrations();
+  } catch (_) {
+    setText('registrationReviewStatus', 'Unable to save decision. Please try again.');
+  } finally {
+    buttons.forEach(node => { node.disabled = false; });
+  }
 }
 
 async function logout() {
@@ -438,7 +544,7 @@ function resetContentForm() {
 function resetMemberForm() {
   ['aId', 'aFullName', 'aEmail', 'aMobile', 'aGraduationYear', 'aDegree', 'aDepartment', 'aCompany', 'aPosition', 'aCity', 'aCountry', 'aSkills', 'aLinkedin', 'aBio'].forEach((id) => { if (el(id)) el(id).value = ''; });
   if (el('aStatus')) el('aStatus').value = 'active';
-  if (el('aRole')) el('aRole').value = 'alumni';
+  if (el('aRole')) el('aRole').value = 'member';
 }
 
 function updateAdminCounts() {
@@ -453,6 +559,7 @@ async function refreshAdmin() {
     return;
   }
   const tasks = [loadEvents('adminEventList'), loadKnowledge('adminKnowledgeList'), loadMembers('adminMemberList')];
+  if (isAdmin()) tasks.push(loadRegistrations());
   await Promise.all(tasks);
   updateAdminCounts();
   renderAuthState();
@@ -460,6 +567,8 @@ async function refreshAdmin() {
 
 function wireEvents() {
   el('loginButton')?.addEventListener('click', login);
+  el('registrationForm')?.addEventListener('submit', register);
+  el('refreshRegistrations')?.addEventListener('click', loadRegistrations);
   el('logoutButton')?.addEventListener('click', logout);
   el('searchButton')?.addEventListener('click', () => loadMembers());
   el('saveContentButton')?.addEventListener('click', saveContent);
@@ -472,6 +581,8 @@ function wireEvents() {
       event.preventDefault();
       return;
     }
+    const review = event.target.closest('[data-review-decision]');
+    if (review) { reviewRegistration(review); return; }
     const edit = event.target.closest('[data-edit]');
     const del = event.target.closest('[data-delete]');
     const pageControl = event.target.closest('[data-member-page]');
@@ -534,6 +645,20 @@ function wireMobileNavigation() {
 }
 
 async function init() {
+  // Refresh roles and approval state from the server before showing privileged controls.
+  if (sessionId) {
+    try {
+      const data = await request('/auth/me');
+      if (data.success) {
+        currentUser = data.data;
+        localStorage.setItem('vcnity_user', JSON.stringify(currentUser));
+      } else if (data.httpStatus === 401) {
+        sessionId = ''; currentUser = null;
+        localStorage.removeItem('vcnity_session_id');
+        localStorage.removeItem('vcnity_user');
+      }
+    } catch (_) { /* API authorization still applies during connectivity problems. */ }
+  }
   renderAuthState();
   wireEvents();
   wireMobileNavigation();
