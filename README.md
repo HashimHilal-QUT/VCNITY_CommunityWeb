@@ -34,7 +34,7 @@ The prototype is designed to encourage conversation, feedback and refinement wit
 
 ## Our community principles
 
-The [Community Charter](https://vcnity-communityweb.vercel.app/pages/charter.html) provides a foundation for a welcoming and responsible community space:
+The Charter provides a foundation for a welcoming and responsible community space:
 
 - **Respect and safety** — encourage constructive dialogue and reject harassment or intimidation.
 - **Inclusive participation** — recognise different abilities, cultures, languages and communication needs.
@@ -47,7 +47,7 @@ The aim is to help communities collaborate on their own terms, without losing co
 
 ## Acknowledgements
 
-The original VCNITY concept and Creative Co-Design research are credited to **Dr. Ehud Joseph**, founder of VCNITY. Learn more about his vision and the advisors supporting VCNITY on the [About page](https://vcnity-communityweb.vercel.app/pages/about.html) and [original VCNITY website](https://www.vcnity.world/).
+The original VCNITY concept and Creative Co-Design research are credited to **Dr. Ehud Joseph**, founder of VCNITY. 
 
 This repository represents a **QUT student-developed proof of concept**, not a claim that every feature of the broader VCNITY vision is implemented. It is intended for demonstration, learning and feedback, rather than as a fully evaluated production service.
 
