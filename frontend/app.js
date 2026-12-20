@@ -693,7 +693,7 @@ async function init() {
   wireMobileNavigation();
   if (page === 'home' || page === 'events') await loadEvents();
   if (page === 'knowledge') await loadKnowledge();
-  if (page === 'alumni') await loadMembers();
+  if (page === 'members') await loadMembers();
   if (page === 'admin') await refreshAdmin();
 }
 

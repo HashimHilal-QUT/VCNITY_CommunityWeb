@@ -23,7 +23,7 @@ On a trusted local terminal, clone or update this repository and run:
 
 Enter the existing Azure connection string at the hidden prompt, accept community ID VCNITY, enter the administrator's email and name, and choose a strong password. The script uses create-only semantics and will not overwrite an existing account. Do not put credentials in GitHub or share them in chat.
 
-The admin can then sign in at /pages/login.html. Public registration is available at /pages/register.html. Any valid email domain is allowed; vcnity.world is the suggested domain. New requests are pending until an administrator approves and assigns Administrator, Contributor or Member in the Admin Dashboard. Registration does not send email or publish a directory profile automatically. Earlier alumni migration/seed utilities are legacy tools and must not be run against the live VCNITY account.
+The admin can then sign in at /pages/login.html. Public registration is available at /pages/register.html. Any valid email domain is allowed; vcnity.world is the suggested domain. New requests are pending until an administrator approves and assigns Administrator, Contributor or Member in the Admin Dashboard. Registration does not send email or publish a directory profile automatically.
 
 ## 3. Enable native GitHub deployment and regression tests
 
@@ -76,6 +76,6 @@ Use Python 3.12 in a virtual environment:
     python -m unittest -v api.tests.test_function_app_access
     uvicorn app:app --reload
 
-Set AZURE_STORAGE_CONNECTION_STRING in the local environment for live data access; tests do not use actual Azure Storage. Avoid running mutating tests against production. This focused suite replaces outdated access tests from the earlier alumni application; legacy modules and tests remain in the repository for reference.
+Set AZURE_STORAGE_CONNECTION_STRING in the local environment for live data access; tests do not use actual Azure Storage. Avoid running mutating tests against production. The regression suite uses mocked Azure Storage and covers the active VCNITY functionality.
 
 Refer to https://vercel.com/docs/frameworks/backend/fastapi and https://vercel.com/docs/git for platform details.

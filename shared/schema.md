@@ -18,4 +18,4 @@ Active blob containers:
 
 Access is controlled by the FastAPI endpoints and the storage account's existing settings. Do not expose storage keys to the frontend.
 
-The current application is hosted on Vercel and uses Azure Table and Blob Storage. Earlier alumni schema, migration and seed tools are historical and not part of the active application. Do not run them against production VCNITY storage.
+The current application is hosted on Vercel and uses Azure Table and Blob Storage.
