@@ -271,20 +271,45 @@ async function loadMembers(target = 'memberList') {
   if (page === 'admin') adminState.members = memberPaging[target].items;
 }
 
-async function login() {
-  const data = await request('/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email: el('email').value, password: el('password').value })
-  });
-  setText('loginStatus', data.message || '');
-  if (!data.success) return;
-  sessionId = data.data.session_id;
-  currentUser = data.data.user;
-  localStorage.setItem('vcnity_session_id', sessionId);
-  localStorage.setItem('vcnity_user', JSON.stringify(currentUser));
-  renderAuthState();
+function goAfterLogin() {
   const next = new URLSearchParams(window.location.search).get('next');
-  window.location.href = next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? next : '/';
+  const target = next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\')
+    && next.split(/[?#]/)[0] !== '/pages/login.html' ? next : '/';
+  window.location.replace(target);
+}
+
+async function login() {
+  const button = el('loginButton');
+  if (button.disabled) return;
+  button.disabled = true;
+  button.textContent = 'Signing in...';
+  setText('loginStatus', '');
+  let redirecting = false;
+  try {
+    const data = await request('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: el('email').value, password: el('password').value })
+    });
+    if (!data.success) {
+      setText('loginStatus', data.message || 'Unable to sign in.');
+      return;
+    }
+    sessionId = data.data.session_id;
+    currentUser = data.data.user;
+    localStorage.setItem('vcnity_session_id', sessionId);
+    localStorage.setItem('vcnity_user', JSON.stringify(currentUser));
+    // Navigate directly. Rendering the signed-in state on this page just before
+    // navigation caused a distracting confirmation-panel flash.
+    goAfterLogin();
+    redirecting = true;
+  } catch (_) {
+    setText('loginStatus', 'Unable to sign in. Please try again.');
+  } finally {
+    if (!redirecting) {
+      button.disabled = false;
+      button.textContent = 'Sign in';
+    }
+  }
 }
 
 async function register(event) {
@@ -658,6 +683,10 @@ async function init() {
         localStorage.removeItem('vcnity_user');
       }
     } catch (_) { /* API authorization still applies during connectivity problems. */ }
+  }
+  if (page === "login" && isLoggedIn()) {
+    goAfterLogin();
+    return;
   }
   renderAuthState();
   wireEvents();

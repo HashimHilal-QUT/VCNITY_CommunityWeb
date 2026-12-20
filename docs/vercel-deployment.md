@@ -47,6 +47,27 @@ Open GitHub Actions > VCNITY API regression tests to view test results. Use the 
 - Test image upload (3 MiB maximum raw file due to Vercel request limits and base64 encoding), display of existing and new images, and PWA installation.
 - Check Vercel function logs if storage access fails. Existing image URLs depend on current Azure container access configuration.
 
+## 5. User Acceptance Testing (UAT)
+
+The prototype owner has confirmed successful sign-in for all three test personas. Use the [live VCNITY prototype](https://vcnity-communityweb.vercel.app/) and the [sign-in page](https://vcnity-communityweb.vercel.app/pages/login.html).
+
+| Persona | UAT username | Expected access |
+|---|---|---|
+| Administrator | `admin@vcnity.world` | Manage registrations, member profiles, events and Knowledge Hub resources. |
+| Contributor | `contributor@vcnity.world` | Manage events and Knowledge Hub resources; no registration approval or member administration. |
+| Member | `member@vcnity.world` | Read member-only resources and the Member Directory; no administration or content editing. |
+
+Temporary UAT passwords are supplied separately to authorised testers by the prototype owner. This repository is public; never publish working passwords or password-generation patterns here. Change predictable temporary passwords before sharing the prototype beyond the trusted UAT group and rotate or disable the demo accounts after testing.
+
+### UAT checklist
+
+- Sign in with each persona. Successful sign-in should navigate directly to the home page with no flashing confirmation panel; invalid credentials should still display an error on the login page.
+- Confirm that each persona can access only its permitted features and can log out.
+- From the [registration page](https://vcnity-communityweb.vercel.app/pages/register.html), submit a disposable test registration. Verify that the account cannot sign in before approval.
+- As Administrator, approve the request and explicitly select its role. Verify that sign-in now works and the new account has only the assigned permissions.
+- Verify that a Contributor and Member cannot approve registrations.
+- Use only disposable test content and records when testing create, edit or delete operations.
+
 ## Local smoke testing
 
 Use Python 3.12 in a virtual environment:
