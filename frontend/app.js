@@ -303,6 +303,7 @@ async function fileToBase64(file) {
 
 async function uploadSelectedImage(file, target) {
   if (!file) return '';
+  if (file.size > 3 * 1024 * 1024) throw new Error('Image exceeds the 3 MiB upload limit. Please choose a smaller image.');
   const uploaded = await request('/media/upload', {
     method: 'POST',
     body: JSON.stringify({ target, file_name: file.name, content_base64: await fileToBase64(file) })

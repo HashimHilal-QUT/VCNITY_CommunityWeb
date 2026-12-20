@@ -24,3 +24,7 @@ scripts/apply_member_refactor_stage1.py
 
 # One-off local refactor scripts
 scripts/apply_member_refactor_stage2.py
+
+# Vercel project link and downloaded environment secrets
+.vercel/
+.env.*

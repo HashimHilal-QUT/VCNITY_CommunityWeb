@@ -1,6 +1,6 @@
 """VCNITY Safer Digital Community Hub backend.
 
-One Azure Static Web Apps managed API file.
+FastAPI backend for Vercel.
 Storage: Azure Tables + Azure Blob Storage.
 Auth: simple random Session ID stored in Azure Table.
 """
@@ -16,13 +16,47 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 from uuid import uuid4
 
-import azure.functions as func
+from fastapi import FastAPI, Request
+from fastapi.responses import Response
+from starlette.concurrency import run_in_threadpool
 import bcrypt
 from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError
 from azure.data.tables import TableServiceClient
 from azure.storage.blob import BlobServiceClient, ContentSettings
 
-app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
+app = FastAPI(title="VCNITY Community Hub API", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+class ApiRequest:
+    """Narrow adapter preserving the existing synchronous business logic."""
+
+    def __init__(self, request: Request, raw_body: bytes):
+        self.method = request.method
+        self.headers = request.headers
+        self.params = request.query_params
+        self.route_params = request.path_params
+        self._body = raw_body
+
+    def get_json(self):
+        return json.loads(self._body)
+
+
+def route(*, route: str, methods: List[str]):
+    """Register each existing API endpoint under its original /api path."""
+    def decorate(handler):
+        async def endpoint(request: Request):
+            try:
+                raw_body = await request.body()
+                response = await run_in_threadpool(handler, ApiRequest(request, raw_body))
+            except Exception:
+                # Never return storage credentials or internal exceptions to a client.
+                response = fail("Unable to complete request.", 503)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+
+        app.add_api_route("/api/" + route, endpoint, methods=methods, name=handler.__name__)
+        return handler
+    return decorate
 
 COMMUNITY_ID = os.getenv("COMMUNITY_ID", "NUST-KSA")
 SESSION_HOURS = 8
@@ -112,25 +146,26 @@ def table(name: str):
     return service.get_table_client(name)
 
 
-def json_response(payload: Dict[str, Any], status: int = 200) -> func.HttpResponse:
-    return func.HttpResponse(
+def json_response(payload: Dict[str, Any], status: int = 200) -> Response:
+    return Response(
         json.dumps(payload, default=str),
         status_code=status,
-        mimetype="application/json",
+        media_type="application/json",
     )
 
 
-def ok(data: Any = None, message: str = "OK", status: int = 200) -> func.HttpResponse:
+def ok(data: Any = None, message: str = "OK", status: int = 200) -> Response:
     return json_response({"success": True, "message": message, "data": data if data is not None else []}, status)
 
 
-def fail(message: str, status: int = 400) -> func.HttpResponse:
+def fail(message: str, status: int = 400) -> Response:
     return json_response({"success": False, "message": message, "data": None}, status)
 
 
-def body(req: func.HttpRequest) -> Dict[str, Any]:
+def body(req: ApiRequest) -> Dict[str, Any]:
     try:
-        return req.get_json()
+        data = req.get_json()
+        return data if isinstance(data, dict) else {}
     except ValueError:
         return {}
 
@@ -366,7 +401,7 @@ def sync_member_user(
 
     return entity
 
-def create_session(user: Dict[str, Any], req: func.HttpRequest) -> Dict[str, Any]:
+def create_session(user: Dict[str, Any], req: ApiRequest) -> Dict[str, Any]:
     session_id = secrets.token_urlsafe(32)
     role = clean(user.get("role") or ROLE_MEMBER).lower()
     entity = {
@@ -388,7 +423,7 @@ def create_session(user: Dict[str, Any], req: func.HttpRequest) -> Dict[str, Any
     return entity
 
 
-def session_id_from_req(req: func.HttpRequest) -> str:
+def session_id_from_req(req: ApiRequest) -> str:
     session_id = clean(req.headers.get("X-Session-Id") or req.headers.get("x-session-id"))
     if session_id:
         return session_id
@@ -398,7 +433,7 @@ def session_id_from_req(req: func.HttpRequest) -> str:
     return ""
 
 
-def current_user(req: func.HttpRequest) -> Optional[Dict[str, Any]]:
+def current_user(req: ApiRequest) -> Optional[Dict[str, Any]]:
     sid = session_id_from_req(req)
     if not sid:
         return None
@@ -426,14 +461,14 @@ def current_user(req: func.HttpRequest) -> Optional[Dict[str, Any]]:
         "session_id": sid,
     }
 
-def require_login(req: func.HttpRequest) -> Dict[str, Any]:
+def require_login(req: ApiRequest) -> Dict[str, Any]:
     user = current_user(req)
     if not user:
         raise PermissionError("Login required")
     return user
 
 
-def require_role(req: func.HttpRequest, allowed: Iterable[str]) -> Dict[str, Any]:
+def require_role(req: ApiRequest, allowed: Iterable[str]) -> Dict[str, Any]:
     user = require_login(req)
     allowed_set = {r.lower() for r in allowed}
     role = user.get("role", "").lower()
@@ -485,7 +520,7 @@ def get_table_item(table_name: str, item_id: str) -> Dict[str, Any]:
         raise ValueError("Item not found.")
 
 
-def create_content(req: func.HttpRequest, table_name: str, category: str, user: Dict[str, Any]) -> Dict[str, Any]:
+def create_content(req: ApiRequest, table_name: str, category: str, user: Dict[str, Any]) -> Dict[str, Any]:
     data = body(req)
     item_id = clean(data.get("id")) or str(uuid4())
     entity = {
@@ -512,7 +547,7 @@ def create_content(req: func.HttpRequest, table_name: str, category: str, user: 
     return remove_storage_keys(entity)
 
 
-def update_content(req: func.HttpRequest, table_name: str, item_id: str, category: str) -> Dict[str, Any]:
+def update_content(req: ApiRequest, table_name: str, item_id: str, category: str) -> Dict[str, Any]:
     data = body(req)
     entity = get_table_item(table_name, item_id)
     editable = [
@@ -833,8 +868,8 @@ def delete_member_and_user(member_id: str) -> None:
         # Delete sessions
         delete_sessions_for_email(email)
 
-@app.route(route="health", methods=["GET"])
-def health(req: func.HttpRequest) -> func.HttpResponse:
+@route(route="health", methods=["GET"])
+def health(req: ApiRequest) -> Response:
     return ok(
         {
             "version": "vcnity-dev-v1",
@@ -844,13 +879,13 @@ def health(req: func.HttpRequest) -> func.HttpResponse:
     )
 
 
-@app.route(route="register", methods=["POST"])
-def register(req: func.HttpRequest) -> func.HttpResponse:
+@route(route="register", methods=["POST"])
+def register(req: ApiRequest) -> Response:
     return fail("Registration is disabled. Member accounts are managed by VCNITY administrators.", 410)
 
 
-@app.route(route="auth/login", methods=["POST"])
-def login(req: func.HttpRequest) -> func.HttpResponse:
+@route(route="auth/login", methods=["POST"])
+def login(req: ApiRequest) -> Response:
     data = body(req)
     user = get_user(data.get("email", ""))
     if not user or not verify_password(data.get("password", ""), clean(user.get("password_hash"))):
@@ -868,8 +903,8 @@ def login(req: func.HttpRequest) -> func.HttpResponse:
     )
 
 
-@app.route(route="auth/logout", methods=["POST"])
-def logout(req: func.HttpRequest) -> func.HttpResponse:
+@route(route="auth/logout", methods=["POST"])
+def logout(req: ApiRequest) -> Response:
     sid = session_id_from_req(req)
     if sid:
         try:
@@ -883,16 +918,16 @@ def logout(req: func.HttpRequest) -> func.HttpResponse:
     return ok({}, "Logged out.")
 
 
-@app.route(route="auth/me", methods=["GET"])
-def session(req: func.HttpRequest) -> func.HttpResponse:
+@route(route="auth/me", methods=["GET"])
+def session(req: ApiRequest) -> Response:
     user = current_user(req)
     if not user:
         return fail("Login required", 401)
     return ok(user, "Session active.")
 
 
-@app.route(route="events", methods=["GET", "POST"])
-def events(req: func.HttpRequest) -> func.HttpResponse:
+@route(route="events", methods=["GET", "POST"])
+def events(req: ApiRequest) -> Response:
     try:
         if req.method == "GET":
             return ok(content_rows(TABLE_EVENTS, "event"), "Events loaded.")
@@ -900,12 +935,14 @@ def events(req: func.HttpRequest) -> func.HttpResponse:
         return ok(create_content(req, TABLE_EVENTS, "event", user), "Event created.", 201)
     except PermissionError as e:
         return fail(str(e), 401 if str(e) == "Login required" else 403)
-    except Exception as e:
+    except ValueError as e:
         return fail(str(e), 400)
+    except Exception:
+        return fail("Unable to complete request.", 503)
 
 
-@app.route(route="events/{item_id}", methods=["PUT", "DELETE"])
-def event_item(req: func.HttpRequest) -> func.HttpResponse:
+@route(route="events/{item_id}", methods=["PUT", "DELETE"])
+def event_item(req: ApiRequest) -> Response:
     try:
         require_role(req, [ROLE_ADMIN, ROLE_CONTRIBUTOR])
         item_id = req.route_params.get("item_id", "")
@@ -915,12 +952,14 @@ def event_item(req: func.HttpRequest) -> func.HttpResponse:
         return ok(update_content(req, TABLE_EVENTS, item_id, "event"), "Event updated.")
     except PermissionError as e:
         return fail(str(e), 401 if str(e) == "Login required" else 403)
-    except Exception as e:
+    except ValueError as e:
         return fail(str(e), 400)
+    except Exception:
+        return fail("Unable to complete request.", 503)
 
 
-@app.route(route="knowledge", methods=["GET", "POST"])
-def knowledge(req: func.HttpRequest) -> func.HttpResponse:
+@route(route="knowledge", methods=["GET", "POST"])
+def knowledge(req: ApiRequest) -> Response:
     try:
         if req.method == "GET":
             require_login(req)
@@ -929,12 +968,14 @@ def knowledge(req: func.HttpRequest) -> func.HttpResponse:
         return ok(create_content(req, TABLE_KNOWLEDGE, "knowledge", user), "Knowledge article created.", 201)
     except PermissionError as e:
         return fail(str(e), 401 if str(e) == "Login required" else 403)
-    except Exception as e:
+    except ValueError as e:
         return fail(str(e), 400)
+    except Exception:
+        return fail("Unable to complete request.", 503)
 
 
-@app.route(route="knowledge/{item_id}", methods=["PUT", "DELETE"])
-def knowledge_item(req: func.HttpRequest) -> func.HttpResponse:
+@route(route="knowledge/{item_id}", methods=["PUT", "DELETE"])
+def knowledge_item(req: ApiRequest) -> Response:
     try:
         require_role(req, [ROLE_ADMIN, ROLE_CONTRIBUTOR])
         item_id = req.route_params.get("item_id", "")
@@ -944,12 +985,14 @@ def knowledge_item(req: func.HttpRequest) -> func.HttpResponse:
         return ok(update_content(req, TABLE_KNOWLEDGE, item_id, "knowledge"), "Knowledge article updated.")
     except PermissionError as e:
         return fail(str(e), 401 if str(e) == "Login required" else 403)
-    except Exception as e:
+    except ValueError as e:
         return fail(str(e), 400)
+    except Exception:
+        return fail("Unable to complete request.", 503)
 
 
-@app.route(route="members", methods=["GET", "POST"])
-def members(req: func.HttpRequest) -> func.HttpResponse:
+@route(route="members", methods=["GET", "POST"])
+def members(req: ApiRequest) -> Response:
     try:
         if req.method == "GET":
             require_login(req)
@@ -984,12 +1027,14 @@ def members(req: func.HttpRequest) -> func.HttpResponse:
         return ok(upsert_member(body(req)), "Member profile saved.", 201)
     except PermissionError as e:
         return fail(str(e), 401 if str(e) == "Login required" else 403)
-    except Exception as e:
+    except ValueError as e:
         return fail(str(e), 400)
+    except Exception:
+        return fail("Unable to complete request.", 503)
 
 
-@app.route(route="members/{member_id}", methods=["PUT", "DELETE"])
-def member_item(req: func.HttpRequest) -> func.HttpResponse:
+@route(route="members/{member_id}", methods=["PUT", "DELETE"])
+def member_item(req: ApiRequest) -> Response:
     try:
         require_role(req, [ROLE_ADMIN])
 
@@ -1013,11 +1058,13 @@ def member_item(req: func.HttpRequest) -> func.HttpResponse:
             401 if str(e) == "Login required" else 403,
         )
 
-    except Exception as e:
+    except ValueError as e:
         return fail(str(e), 400)
+    except Exception:
+        return fail("Unable to complete request.", 503)
 
-@app.route(route="media/upload", methods=["POST"])
-def upload(req: func.HttpRequest) -> func.HttpResponse:
+@route(route="media/upload", methods=["POST"])
+def upload(req: ApiRequest) -> Response:
     try:
         require_login(req)
         data = body(req)
@@ -1027,7 +1074,9 @@ def upload(req: func.HttpRequest) -> func.HttpResponse:
             raise ValueError("content_base64 is required.")
         if "," in encoded:
             encoded = encoded.split(",", 1)[1]
-        raw = base64.b64decode(encoded)
+        raw = base64.b64decode(encoded, validate=True)
+        if len(raw) > 3 * 1024 * 1024:
+            return fail("Image exceeds the 3 MiB upload limit.", 413)
         safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", file_name)
         blob_name = f"{uuid4()}-{safe_name}"
         service = blob_service()
@@ -1041,12 +1090,14 @@ def upload(req: func.HttpRequest) -> func.HttpResponse:
         return ok({"url": blob.url, "blob_name": blob_name}, "Image uploaded.", 201)
     except PermissionError as e:
         return fail(str(e), 401)
-    except Exception as e:
+    except ValueError as e:
         return fail(str(e), 400)
+    except Exception:
+        return fail("Unable to complete request.", 503)
 
 
-@app.route(route="site-image/{file_name}", methods=["GET"])
-def site_image(req: func.HttpRequest) -> func.HttpResponse:
+@route(route="site-image/{file_name}", methods=["GET"])
+def site_image(req: ApiRequest) -> Response:
     try:
         file_name = re.sub(r"[^A-Za-z0-9_.-]", "_", clean(req.route_params.get("file_name", "")))
         if not file_name:
@@ -1054,14 +1105,16 @@ def site_image(req: func.HttpRequest) -> func.HttpResponse:
         blob = blob_service().get_blob_client(container=BLOB_SITE_IMAGES, blob=file_name)
         raw = blob.download_blob().readall()
         content_type = mimetypes.guess_type(file_name)[0] or "application/octet-stream"
-        return func.HttpResponse(raw, status_code=200, mimetype=content_type)
+        return Response(raw, status_code=200, media_type=content_type)
     except ResourceNotFoundError:
         return fail("Site image not found.", 404)
-    except Exception as e:
+    except ValueError as e:
         return fail(str(e), 400)
+    except Exception:
+        return fail("Unable to complete request.", 503)
 
 
-def admin_summary_response(req: func.HttpRequest) -> func.HttpResponse:
+def admin_summary_response(req: ApiRequest) -> Response:
     try:
         require_role(req, [ROLE_ADMIN])
         return ok(
@@ -1074,17 +1127,19 @@ def admin_summary_response(req: func.HttpRequest) -> func.HttpResponse:
         )
     except PermissionError as e:
         return fail(str(e), 401 if str(e) == "Login required" else 403)
-    except Exception as e:
+    except ValueError as e:
         return fail(str(e), 400)
+    except Exception:
+        return fail("Unable to complete request.", 503)
 
 
-@app.route(route="dashboard/summary", methods=["GET"])
-def dashboard_summary(req: func.HttpRequest) -> func.HttpResponse:
+@route(route="dashboard/summary", methods=["GET"])
+def dashboard_summary(req: ApiRequest) -> Response:
     return admin_summary_response(req)
 
 
-@app.route(route="users", methods=["GET", "POST"])
-def users(req: func.HttpRequest) -> func.HttpResponse:
+@route(route="users", methods=["GET", "POST"])
+def users(req: ApiRequest) -> Response:
     try:
         require_role(req, [ROLE_ADMIN])
         if req.method == "GET":
@@ -1100,5 +1155,7 @@ def users(req: func.HttpRequest) -> func.HttpResponse:
         return ok(remove_storage_keys(user), "User created.", 201)
     except PermissionError as e:
         return fail(str(e), 401 if str(e) == "Login required" else 403)
-    except Exception as e:
+    except ValueError as e:
         return fail(str(e), 400)
+    except Exception:
+        return fail("Unable to complete request.", 503)

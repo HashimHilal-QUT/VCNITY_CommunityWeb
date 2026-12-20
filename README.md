@@ -14,3 +14,9 @@ VCNITY gives community organisations and their members a welcoming digital home 
 - **Manage community content** with tools for administrators.
 
 VCNITY is designed to be safe, community-led, and private by default, with clear navigation and inclusive participation in mind.
+
+## Hosting and deployment
+
+VCNITY runs on Vercel (static PWA + Python FastAPI), with its existing Azure Table Storage and Blob Storage as the persistence layer. Azure Static Web Apps and Azure Functions hosting are no longer required.
+
+See [Vercel deployment guide](docs/vercel-deployment.md) for Azure Storage configuration, GitHub Actions secrets, deployment and smoke tests.
