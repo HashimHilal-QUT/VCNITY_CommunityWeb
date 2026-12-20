@@ -19,4 +19,6 @@ VCNITY is designed to be safe, community-led, and private by default, with clear
 
 VCNITY runs on Vercel (static PWA + Python FastAPI), with its existing Azure Table Storage and Blob Storage as the persistence layer. Azure Static Web Apps and Azure Functions hosting are no longer required.
 
-See [Vercel deployment guide](docs/vercel-deployment.md) for Azure Storage configuration, GitHub Actions secrets, deployment and smoke tests.
+See [Vercel deployment guide](docs/vercel-deployment.md) for Azure Storage configuration, native GitHub-to-Vercel deployments, and smoke tests.
+
+Vercel deploys directly from `main` using its GitHub integration. GitHub Actions independently runs API regression tests; no Vercel deployment tokens or secrets are required in GitHub.

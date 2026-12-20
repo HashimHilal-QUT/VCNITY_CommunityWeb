@@ -12,20 +12,15 @@ Under Settings > Environment Variables, add AZURE_STORAGE_CONNECTION_STRING with
 
 The storage account must accept HTTPS access from Vercel. If it uses a private endpoint or selected-network firewall, determine a supported network-access solution rather than weakening restrictions blindly. The connection string requires shared key authorization. Do not change storage permissions or blob visibility merely to make the app deploy.
 
-## 3. Configure GitHub Actions
+## 3. Enable native GitHub deployment and regression tests
 
-The workflow .github/workflows/vercel.yml runs the focused API contract tests (no live storage access) and, if successful, deploys main using the Vercel CLI. Native Git-triggered deployments are disabled in vercel.json to prevent duplicate builds.
+Connect the repository in the Vercel project under Settings > Git and confirm main is the production branch. Vercel's native Git integration automatically builds and deploys new pushes to main; preview deployments may be created for other branches.
 
-In Vercel, create an access token scoped to the project owner's account/team. Retrieve Project ID from project settings and the account/team ID from settings; alternatively, run `npx vercel link` locally from the repository root and inspect the generated .vercel/project.json for projectId and orgId. Do not commit the generated .vercel directory.
+The workflow .github/workflows/vercel.yml runs focused API contract tests using mocked storage, on pushes to main, pull requests targeting main, and manual runs. It does not deploy the application. The tests and native Vercel deployments run independently; a failed test does not automatically block Vercel production deployment unless a separate deployment gate is configured.
 
-In GitHub repository Settings > Secrets and variables > Actions, create these repository secrets:
-- VERCEL_TOKEN
-- VERCEL_ORG_ID
-- VERCEL_PROJECT_ID
+No Vercel access token, organization ID or project ID needs to be stored in GitHub Actions secrets. The Azure connection string stays in Vercel only. If old deployment-only secrets were created, they can be removed once confirmed unused elsewhere.
 
-The Azure connection string belongs in Vercel only. The workflow does not need it.
-
-Open GitHub Actions > Test and deploy VCNITY to Vercel > Run workflow > main. Subsequent main pushes run tests and deploy automatically. A first run before secrets are configured will fail at the credential check; rerun after configuration.
+Open GitHub Actions > VCNITY API regression tests to view test results. Use the Vercel project's Deployments tab to check that the latest main commit deployed successfully.
 
 ## 4. Verify deployment
 
@@ -47,4 +42,4 @@ Use Python 3.12 in a virtual environment:
 
 Set AZURE_STORAGE_CONNECTION_STRING in the local environment for live data access; tests do not use actual Azure Storage. Avoid running mutating tests against production. This focused suite replaces outdated access tests from the earlier alumni application; legacy modules and tests remain in the repository for reference.
 
-Refer to https://vercel.com/docs/frameworks/backend/fastapi and https://vercel.com/docs/git/external-pipelines for platform details.
+Refer to https://vercel.com/docs/frameworks/backend/fastapi and https://vercel.com/docs/git for platform details.
