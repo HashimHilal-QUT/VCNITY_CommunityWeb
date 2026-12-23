@@ -1,4 +1,5 @@
 """HTTP contract tests for the current VCNITY FastAPI backend."""
+import os
 import unittest
 from unittest.mock import patch
 
@@ -49,6 +50,32 @@ class ApiAccessTests(unittest.TestCase):
 
     def test_registration_requires_valid_data(self):
         self.assertEqual(self.client.post("/api/register", json={}).status_code, 400)
+
+    def test_image_urls_accept_hosted_and_static_paths_only(self):
+        self.assertEqual(backend.validate_image_url("https://images.example.org/photo.jpg"),
+                         "https://images.example.org/photo.jpg")
+        self.assertEqual(backend.validate_image_url("/assets/photo.jpg"), "/assets/photo.jpg")
+        for value in ("javascript:alert(1)", "//images.example.org/photo.jpg", "data:image/png;base64,abc"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                backend.validate_image_url(value)
+
+    def test_storage_backend_can_select_mongodb_and_independent_media_backend(self):
+        with patch.dict(os.environ, {"STORAGE_BACKEND": "mongodb", "MEDIA_BACKEND": ""}):
+            self.assertEqual(backend.storage_backend(), "mongodb")
+            self.assertEqual(backend.media_backend(), "mongodb")
+        with patch.dict(os.environ, {"STORAGE_BACKEND": "mongodb", "MEDIA_BACKEND": "filesystem"}):
+            self.assertEqual(backend.media_backend(), "filesystem")
+
+    def test_uploaded_media_serves_mongodb_or_filesystem_image(self):
+        with patch.object(backend, "media_backend", return_value="mongodb"), \
+             patch.object(backend, "blob_service") as service:
+            blob = service.return_value.get_blob_client.return_value
+            blob.download_blob.return_value.readall.return_value = b"fake-image"
+            response = self.client.get("/api/media/images/example.png")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"fake-image")
+        self.assertEqual(response.headers["content-type"], "image/png")
+        self.assertEqual(self.client.get("/api/media/not-a-container/example.png").status_code, 404)
 
     def test_no_login_mutations(self):
         for path, method in (("events", "POST"), ("events/abc", "PUT"), ("knowledge/abc", "DELETE"),

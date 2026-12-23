@@ -452,6 +452,7 @@ function contentPayload() {
     venue: el('contentVenue').value,
     city: el('contentCity').value,
     tags: el('contentTags').value,
+    cover_image_url: el('contentImageUrl').value.trim(),
     status: el('contentStatus').value || 'published',
   };
 }
@@ -492,6 +493,7 @@ function memberPayload() {
     country: el('aCountry').value,
     skills: el('aSkills').value,
     linkedin_url: el('aLinkedin').value,
+    profile_image_url: el('aProfileImageUrl').value.trim(),
     bio: el('aBio').value,
     status: el('aStatus').value || 'active',
     role: el('aRole').value || 'member',
@@ -532,6 +534,7 @@ function editContent(type, id) {
   el('contentVenue').value = item.venue || '';
   el('contentCity').value = item.city || '';
   el('contentTags').value = item.tags || '';
+  el('contentImageUrl').value = item.cover_image_url || '';
   el('contentStatus').value = item.status || 'published';
   setText('contentStatusText', `Editing ${item.title || id}`);
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -553,6 +556,7 @@ function editMember(id) {
   el('aCountry').value = item.country || '';
   el('aSkills').value = item.skills || '';
   el('aLinkedin').value = item.linkedin_url || '';
+  el('aProfileImageUrl').value = item.profile_image_url || '';
   el('aBio').value = item.bio || '';
   el('aStatus').value = item.status || 'active';
   el('aRole').value = item.role || 'member';
@@ -561,13 +565,13 @@ function editMember(id) {
 }
 
 function resetContentForm() {
-  ['contentId', 'contentTitle', 'contentSummary', 'contentBody', 'contentEventDate', 'contentVenue', 'contentCity', 'contentTags'].forEach((id) => { if (el(id)) el(id).value = ''; });
+  ['contentId', 'contentTitle', 'contentSummary', 'contentBody', 'contentEventDate', 'contentVenue', 'contentCity', 'contentTags', 'contentImageUrl'].forEach((id) => { if (el(id)) el(id).value = ''; });
   if (el('contentImage')) el('contentImage').value = '';
   if (el('contentStatus')) el('contentStatus').value = 'published';
 }
 
 function resetMemberForm() {
-  ['aId', 'aFullName', 'aEmail', 'aMobile', 'aGraduationYear', 'aDegree', 'aDepartment', 'aCompany', 'aPosition', 'aCity', 'aCountry', 'aSkills', 'aLinkedin', 'aBio'].forEach((id) => { if (el(id)) el(id).value = ''; });
+  ['aId', 'aFullName', 'aEmail', 'aMobile', 'aGraduationYear', 'aDegree', 'aDepartment', 'aCompany', 'aPosition', 'aCity', 'aCountry', 'aSkills', 'aLinkedin', 'aProfileImageUrl', 'aBio'].forEach((id) => { if (el(id)) el(id).value = ''; });
   if (el('aStatus')) el('aStatus').value = 'active';
   if (el('aRole')) el('aRole').value = 'member';
 }

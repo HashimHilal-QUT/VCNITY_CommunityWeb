@@ -10,6 +10,8 @@ __pycache__/
 *.pyc
 .venv/
 node_modules/
+.azurite/
+.local-media/
 .pytest_cache/
 
 # Local backup files and desktop metadata

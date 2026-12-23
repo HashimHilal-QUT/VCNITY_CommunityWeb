@@ -25,5 +25,5 @@ jobs:
             requirements-dev.txt
       - name: Install API test dependencies
         run: python -m pip install -r requirements-dev.txt
-      - name: Test routes and authorization (mock storage)
-        run: python -m unittest -v api.tests.test_function_app_access
+      - name: Test API and storage adapters (mock storage)
+        run: python -m unittest -v api.tests.test_function_app_access api.tests.test_storage_adapters

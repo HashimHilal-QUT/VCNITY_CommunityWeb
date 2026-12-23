@@ -1,81 +1,188 @@
-# Deploy VCNITY to Vercel
+# Run VCNITY locally
 
-## 1. Locate the existing Azure Storage account
+Students can clone this repository, change the code and run the API and website on
+their own computer without creating an Azure account or connecting to shared
+production data.
 
-The storage account name is not committed in the repository. In Azure Portal, open Storage accounts and identify the account with tables UserAccounts, Sessions, MemberProfiles, Events and BlogPosts and containers images and site-images (some containers/tables may not exist until used). Open Access keys and copy the connection string. Never put this value in source code, screenshots, GitHub logs, or frontend configuration.
+The app supports Azure Tables or MongoDB for database records. Images can use
+Azure Blob Storage, MongoDB GridFS, or a local filesystem. You can also provide
+an external image URL or a static image committed alongside the website, which
+does not need an upload-storage service. These choices are independent of where
+the website is hosted.
 
-## 2. Create the Vercel project
+## 1. Download the code and install dependencies
 
-Sign into Vercel. Import the GitHub repository HashimHilal-QUT/VCNITY_CommunityWeb. Select the FastAPI framework and repository root (not frontend or api). Leave build, install, and output-directory overrides unset. The root app.py exports the FastAPI ASGI app and mounts the existing frontend. Root requirements.txt installs the production dependencies.
+Install Python 3.12 and Node.js with npm, then clone the repository:
 
-Under Settings > Environment Variables, add AZURE_STORAGE_CONNECTION_STRING with the full connection string, for Production. Set COMMUNITY_ID to VCNITY (or leave it unset to use the VCNITY default). An existing environment-variable override takes precedence; remove or replace outdated values before deploying. Changing the partition does not move or delete existing rows. Do not enable a preview against production data unless you intend to share the live database.
+    git clone https://github.com/HashimHilal-QUT/VCNITY_CommunityWeb.git
+    cd VCNITY_CommunityWeb
 
-The storage account must accept HTTPS access from Vercel. If it uses a private endpoint or selected-network firewall, determine a supported network-access solution rather than weakening restrictions blindly. The connection string requires shared key authorization. Do not change storage permissions or blob visibility merely to make the app deploy.
+Create a Python virtual environment and install the development requirements.
+These install the Azure SDK and MongoDB driver used by the app:
 
-## Bootstrap the first administrator
-
-On a trusted local terminal, clone or update this repository and run:
+**macOS/Linux**
 
     python3 -m venv .venv
     source .venv/bin/activate
-    pip install azure-data-tables bcrypt
+    python -m pip install -r requirements-dev.txt
+
+**Windows PowerShell**
+
+    py -3.12 -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+    python -m pip install -r requirements-dev.txt
+
+## 2. Choose a database for local development
+
+### Azure Tables with Azurite
+
+Install [Azurite](https://learn.microsoft.com/azure/storage/common/storage-install-azurite)
+once:
+
+    npm install -g azurite
+
+From the repository root, start the emulator and leave this terminal open:
+
+    azurite --location .azurite
+
+Azurite listens on localhost ports 10000 (Blob), 10001 (Queue) and 10002
+(Table). The app uses Blob and Table. Its local data is saved under `.azurite/`.
+Azurite's Table service is in preview and is intended here for development and
+testing, not production.
+
+### MongoDB
+
+Instead of Azurite, install and start MongoDB locally, or use a MongoDB Atlas
+database. The app and its images can then use MongoDB without an Azure account
+or Azure connection string. The MongoDB driver is installed with the Python
+requirements; MongoDB Server is a separate service.
+
+MongoDB stores each app table in a collection with the same name (for example,
+`UserAccounts` and `Events`). Selecting MongoDB does not copy or migrate data
+from Azure; each backend has its own separate records.
+
+## 3. Create a local administrator and run the app
+
+In a second terminal, go to the repository root and activate the same virtual
+environment. Select one of these configurations in that terminal. Use the
+environment variables for both the admin bootstrap and the API process.
+
+**Azure Tables with Azurite — macOS/Linux**
+
+    export AZURE_STORAGE_CONNECTION_STRING='DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;QueueEndpoint=http://127.0.0.1:10001/devstoreaccount1;TableEndpoint=http://127.0.0.1:10002/devstoreaccount1;'
+    export STORAGE_BACKEND=azure
+    export COMMUNITY_ID=VCNITY
+
+**Azure Tables with Azurite — Windows PowerShell**
+
+    $env:AZURE_STORAGE_CONNECTION_STRING = "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;QueueEndpoint=http://127.0.0.1:10001/devstoreaccount1;TableEndpoint=http://127.0.0.1:10002/devstoreaccount1;"
+    $env:STORAGE_BACKEND = "azure"
+    $env:COMMUNITY_ID = "VCNITY"
+
+**MongoDB — macOS/Linux**
+
+    export STORAGE_BACKEND=mongodb
+    export MONGODB_URI='mongodb://127.0.0.1:27017'
+    export MONGODB_DATABASE=vcnity
+    export COMMUNITY_ID=VCNITY
+
+**MongoDB — Windows PowerShell**
+
+    $env:STORAGE_BACKEND = "mongodb"
+    $env:MONGODB_URI = "mongodb://127.0.0.1:27017"
+    $env:MONGODB_DATABASE = "vcnity"
+    $env:COMMUNITY_ID = "VCNITY"
+
+For MongoDB Atlas, use the connection URI supplied by Atlas instead of the
+localhost URI and keep it private. MongoDB is selected explicitly; Azure remains
+the default if `STORAGE_BACKEND` is not set. `MONGODB_DATABASE` defaults to
+`vcnity`. When MongoDB is selected, image uploads also default to MongoDB GridFS.
+
+Create an administrator and start the FastAPI app:
+
     python scripts/seed_vcnity_admin.py
-
-Enter the existing Azure connection string at the hidden prompt, accept community ID VCNITY, enter the administrator's email and name, and choose a strong password. The script uses create-only semantics and will not overwrite an existing account. Do not put credentials in GitHub or share them in chat.
-
-The admin can then sign in at /pages/login.html. Public registration is available at /pages/register.html. Any valid email domain is allowed; vcnity.world is the suggested domain. New requests are pending until an administrator approves and assigns Administrator, Contributor or Member in the Admin Dashboard. Registration does not send email or publish a directory profile automatically.
-
-## 3. Enable native GitHub deployment and regression tests
-
-Connect the repository in the Vercel project under Settings > Git and confirm main is the production branch. Vercel's native Git integration automatically builds and deploys new pushes to main; preview deployments may be created for other branches.
-
-The workflow .github/workflows/vercel.yml runs focused API contract tests using mocked storage, on pushes to main, pull requests targeting main, and manual runs. It does not deploy the application. The tests and native Vercel deployments run independently; a failed test does not automatically block Vercel production deployment unless a separate deployment gate is configured.
-
-No Vercel access token, organization ID or project ID needs to be stored in GitHub Actions secrets. The Azure connection string stays in Vercel only. If old deployment-only secrets were created, they can be removed once confirmed unused elsewhere.
-
-Open GitHub Actions > VCNITY API regression tests to view test results. Use the Vercel project's Deployments tab to check that the latest main commit deployed successfully.
-
-## 4. Verify deployment
-
-- Open the production Vercel URL and /api/health; the latter checks API startup, not storage.
-- Open /api/events to confirm storage reads; expect the existing event list.
-- Open /api/members without authentication; expect HTTP 401.
-- Submit a disposable registration request and confirm login is blocked until approved.
-- Sign in as an administrator, choose a role and approve the request. Verify the new user can log in with their chosen password; verify contributors and members cannot review registrations.
-- Sign in with an existing account; check member directory and knowledge resources.
-- Sign in as an administrator; check counts and verify test CRUD using disposable records only.
-- Test image upload (3 MiB maximum raw file due to Vercel request limits and base64 encoding), display of existing and new images, and PWA installation.
-- Check Vercel function logs if storage access fails. Existing image URLs depend on current Azure container access configuration.
-
-## 5. User Acceptance Testing (UAT)
-
-The prototype owner has confirmed successful sign-in for all three test personas. Use the [live VCNITY prototype](https://vcnity-communityweb.vercel.app/) and the [sign-in page](https://vcnity-communityweb.vercel.app/pages/login.html).
-
-| Persona | UAT username | Expected access |
-|---|---|---|
-| Administrator | `admin@vcnity.world` | Manage registrations, member profiles, events and Knowledge Hub resources. |
-| Contributor | `contributor@vcnity.world` | Manage events and Knowledge Hub resources; no registration approval or member administration. |
-| Member | `member@vcnity.world` | Read member-only resources and the Member Directory; no administration or content editing. |
-
-Temporary UAT passwords are supplied separately to authorised testers by the prototype owner. This repository is public; never publish working passwords or password-generation patterns here. Change predictable temporary passwords before sharing the prototype beyond the trusted UAT group and rotate or disable the demo accounts after testing.
-
-### UAT checklist
-
-- Sign in with each persona. Successful sign-in should navigate directly to the home page with no flashing confirmation panel; invalid credentials should still display an error on the login page.
-- Confirm that each persona can access only its permitted features and can log out.
-- From the [registration page](https://vcnity-communityweb.vercel.app/pages/register.html), submit a disposable test registration. Verify that the account cannot sign in before approval.
-- As Administrator, approve the request and explicitly select its role. Verify that sign-in now works and the new account has only the assigned permissions.
-- Verify that a Contributor and Member cannot approve registrations.
-- Use only disposable test content and records when testing create, edit or delete operations.
-
-## Local smoke testing
-
-Use Python 3.12 in a virtual environment:
-
-    pip install -r requirements-dev.txt
-    python -m unittest -v api.tests.test_function_app_access
     uvicorn app:app --reload
 
-Set AZURE_STORAGE_CONNECTION_STRING in the local environment for live data access; tests do not use actual Azure Storage. Avoid running mutating tests against production. The regression suite uses mocked Azure Storage and covers the active VCNITY functionality.
+Choose a local administrator email, name and strong password when prompted.
+The seed script uses the selected database and will not overwrite an existing
+account. Open
+<http://127.0.0.1:8000/> to use the website and
+<http://127.0.0.1:8000/api/health> to check the API. Keep Azurite running while
+using the app when you selected Azure Tables. Changes to frontend files are
+served from the same local app.
 
-Refer to https://vercel.com/docs/frameworks/backend/fastapi and https://vercel.com/docs/git for platform details.
+## 4. Choose where images are stored or hosted
+
+Set `MEDIA_BACKEND` independently of `STORAGE_BACKEND`:
+
+- `azure` stores uploaded images in Azure Blob Storage. This is the default for
+  Azure Tables and requires `AZURE_STORAGE_CONNECTION_STRING`.
+- `mongodb` stores uploaded images in GridFS in the configured MongoDB database.
+- `filesystem` stores uploaded images under `.local-media/` by default. Set
+  `LOCAL_MEDIA_DIR` to a persistent mounted directory to choose another path.
+  This option requires a persistent writable disk; serverless filesystems such
+  as Vercel's are temporary and must not be used for durable uploads.
+
+If `MEDIA_BACKEND` is unset, Azure is used with Azure Tables and MongoDB is used
+with MongoDB. To host images alongside the site pages instead of uploading
+them, add the image to `frontend/assets/` and enter its site path, such as
+`/assets/my-image.jpg`, in the admin form's **Image URL** field. You can also
+enter a publicly accessible HTTPS image URL from a hosting provider of your
+choice. For event and Knowledge Hub content, an uploaded file takes precedence
+if both an image URL and file are supplied.
+Static assets committed under `frontend/` are served by the same host as the
+site and are suitable for Vercel or other static hosting.
+
+Do not commit database URIs, passwords or local storage data. The repository
+ignores `.azurite/` and `.local-media/`. To reset local data, clear the selected
+database using its own tools, or remove the relevant local emulator/filesystem
+directory. This permanently deletes that local data.
+
+## 5. Run the API regression tests
+
+The tests use mocked storage, so they do not need Azurite, MongoDB or a
+connection string. From the repository root, with the virtual environment
+active, run:
+
+    python -m unittest -v api.tests.test_function_app_access api.tests.test_storage_adapters
+
+## Optional: deploy a copy to Vercel
+
+Vercel deployment is not needed for student development. The app can use Azure
+Storage or a MongoDB service reachable from the deployment. Do not configure a
+deployed app to use localhost Azurite, a local MongoDB process, or a temporary
+serverless filesystem.
+
+1. Import `HashimHilal-QUT/VCNITY_CommunityWeb` into Vercel. Select the FastAPI
+   framework and repository root; leave build, install and output-directory
+   overrides unset.
+2. Choose a database provider in Vercel's environment variables:
+   - Azure: set `STORAGE_BACKEND=azure` and
+     `AZURE_STORAGE_CONNECTION_STRING` to the intended Azure account. The
+     account must allow HTTPS access and shared-key authorization.
+   - MongoDB: set `STORAGE_BACKEND=mongodb`, `MONGODB_URI` and optionally
+     `MONGODB_DATABASE`. Use a MongoDB service reachable from Vercel (for
+     example, Atlas); store the URI as a secret environment variable.
+   Set `COMMUNITY_ID=VCNITY` for either option. Do not point previews at
+   production data unless intended.
+3. Choose durable image storage by setting `MEDIA_BACKEND` to `azure` or
+   `mongodb`, or use committed `frontend/assets/` images and their site paths.
+   Do not use `MEDIA_BACKEND=filesystem` for durable Vercel uploads.
+4. To create the first administrator for this deployed copy, run
+   `python scripts/seed_vcnity_admin.py` on a trusted computer with the same
+   provider settings and credentials as the deployment, plus
+   `COMMUNITY_ID=VCNITY`. The script prompts for administrator details and
+   will not overwrite an existing account. Never commit or share provider
+   credentials.
+5. Under Settings > Git, confirm `main` is the production branch. Vercel's Git
+   integration deploys pushes to that branch. The workflow
+   `.github/workflows/vercel.yml` runs mocked API tests; it does not deploy the
+   app. No Vercel deployment secrets are needed in GitHub Actions.
+6. Check the production URL and `/api/health`, then `/api/events` to verify
+   storage reads. `/api/health` checks API startup only. Check Vercel function
+   logs if storage access fails.
+
+For Vercel platform details, see the [FastAPI](https://vercel.com/docs/frameworks/backend/fastapi)
+and [Git](https://vercel.com/docs/git) documentation. For local storage, see
+Microsoft's [Azurite installation guide](https://learn.microsoft.com/azure/storage/common/storage-install-azurite)
+or the [MongoDB Community Server installation guide](https://www.mongodb.com/docs/manual/installation/).

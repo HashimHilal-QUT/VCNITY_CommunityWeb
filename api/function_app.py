@@ -14,6 +14,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
@@ -24,6 +25,10 @@ from azure.core import MatchConditions
 from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError, ResourceModifiedError
 from azure.data.tables import TableServiceClient
 from azure.storage.blob import BlobServiceClient, ContentSettings
+from pymongo import MongoClient
+
+from api.local_media import LocalBlobService
+from api.mongo_storage import MongoBlobService, MongoTable
 
 app = FastAPI(title="VCNITY Community Hub API", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -97,6 +102,20 @@ def normalize_email(email: str) -> str:
     return clean(email).lower()
 
 
+def validate_image_url(value: Any) -> str:
+    image_url = clean(value)
+    if not image_url:
+        return ""
+    parsed = urlsplit(image_url)
+    if (parsed.scheme.lower() in ("http", "https") and parsed.netloc
+            and parsed.username is None and parsed.password is None):
+        return image_url
+    if (not parsed.scheme and image_url.startswith("/") and not image_url.startswith("//")
+            and "\\" not in image_url):
+        return image_url
+    raise ValueError("Use an HTTPS image URL or a site-relative path such as /assets/image.jpg.")
+
+
 def read_local_setting(key: str) -> Optional[str]:
     path = Path(__file__).resolve().parent / "local.settings.json"
     if not path.exists():
@@ -116,12 +135,40 @@ def get_setting(key: str) -> str:
     return value
 
 
+def storage_backend() -> str:
+    backend = (os.environ.get("STORAGE_BACKEND") or read_local_setting("STORAGE_BACKEND") or "azure").strip().lower()
+    if backend not in ("azure", "mongodb"):
+        raise ValueError("STORAGE_BACKEND must be 'azure' or 'mongodb'.")
+    return backend
+
+
+def media_backend() -> str:
+    default = "mongodb" if storage_backend() == "mongodb" else "azure"
+    backend = (os.environ.get("MEDIA_BACKEND") or read_local_setting("MEDIA_BACKEND") or default).strip().lower()
+    if backend not in ("azure", "mongodb", "filesystem"):
+        raise ValueError("MEDIA_BACKEND must be 'azure', 'mongodb' or 'filesystem'.")
+    return backend
+
+
 def storage_connection() -> str:
     return get_setting("AZURE_STORAGE_CONNECTION_STRING")
 
 
 _table_service: Optional[TableServiceClient] = None
 _blob_service: Optional[BlobServiceClient] = None
+_mongo_client: Optional[MongoClient] = None
+
+
+def mongo_database():
+    global _mongo_client
+    if _mongo_client is None:
+        _mongo_client = MongoClient(get_setting("MONGODB_URI"), serverSelectionTimeoutMS=5000)
+    database_name = (
+        os.environ.get("MONGODB_DATABASE")
+        or read_local_setting("MONGODB_DATABASE")
+        or "vcnity"
+    )
+    return _mongo_client[database_name]
 
 
 def table_service() -> TableServiceClient:
@@ -131,14 +178,26 @@ def table_service() -> TableServiceClient:
     return _table_service
 
 
-def blob_service() -> BlobServiceClient:
+def blob_service() -> Any:
     global _blob_service
+    backend = media_backend()
+    if backend == "mongodb":
+        return MongoBlobService(mongo_database())
+    if backend == "filesystem":
+        media_root = (
+            os.environ.get("LOCAL_MEDIA_DIR")
+            or read_local_setting("LOCAL_MEDIA_DIR")
+            or str(Path(__file__).resolve().parent.parent / ".local-media")
+        )
+        return LocalBlobService(Path(media_root))
     if _blob_service is None:
         _blob_service = BlobServiceClient.from_connection_string(storage_connection())
     return _blob_service
 
 
 def table(name: str):
+    if storage_backend() == "mongodb":
+        return MongoTable(mongo_database()[name])
     service = table_service()
     try:
         service.create_table(name)
@@ -470,6 +529,7 @@ def create_content(req: ApiRequest, table_name: str, category: str, user: Dict[s
         "created_at": utc_now_text(),
         "updated_at": utc_now_text(),
     }
+    entity["cover_image_url"] = validate_image_url(entity["cover_image_url"])
     if not entity["title"]:
         raise ValueError("Title is required.")
     table(table_name).upsert_entity(entity)
@@ -494,7 +554,11 @@ def update_content(req: ApiRequest, table_name: str, item_id: str, category: str
     for key in editable:
         if key in data:
             target = "body" if key == "description" else key
-            entity[target] = clean(data.get(key))
+            entity[target] = (
+                validate_image_url(data.get(key))
+                if key == "cover_image_url"
+                else clean(data.get(key))
+            )
     entity["category"] = category
     entity["updated_at"] = utc_now_text()
     if not clean(entity.get("title")):
@@ -722,6 +786,7 @@ def upsert_member(
 
         "updated_at": utc_now_text(),
     }
+    entity["profile_image_url"] = validate_image_url(entity["profile_image_url"])
 
     if not entity["full_name"]:
         raise ValueError(
@@ -1097,6 +1162,25 @@ def upload(req: ApiRequest) -> Response:
         return fail(str(e), 400)
     except Exception:
         return fail("Unable to complete request.", 503)
+
+
+@route(route="media/{container}/{blob_name}", methods=["GET"])
+def uploaded_media(req: ApiRequest) -> Response:
+    container = clean(req.route_params.get("container", ""))
+    blob_name = clean(req.route_params.get("blob_name", ""))
+    if container not in (BLOB_IMAGES, BLOB_SITE_IMAGES) or media_backend() == "azure":
+        return fail("Image not found.", 404)
+    try:
+        blob = blob_service().get_blob_client(container=container, blob=blob_name)
+        raw = blob.download_blob().readall()
+        content_type = mimetypes.guess_type(blob_name)[0] or "application/octet-stream"
+        return Response(raw, status_code=200, media_type=content_type)
+    except ResourceNotFoundError:
+        return fail("Image not found.", 404)
+    except ValueError as e:
+        return fail(str(e), 400)
+    except Exception:
+        return fail("Unable to load image.", 503)
 
 
 @route(route="site-image/{file_name}", methods=["GET"])
