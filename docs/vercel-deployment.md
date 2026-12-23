@@ -111,6 +111,23 @@ account. Open
 using the app when you selected Azure Tables. Changes to frontend files are
 served from the same local app.
 
+## Default test accounts
+
+Use these email addresses as the test usernames for the three site roles:
+
+| Role | Test username | Expected access |
+|---|---|---|
+| Administrator | `admin@vcnity.world` | Manage registrations, member profiles, events and Knowledge Hub resources. |
+| Contributor | `contributor@vcnity.world` | Manage events and Knowledge Hub resources; cannot approve registrations or administer members. |
+| Member | `member@vcnity.world` | Read member-only resources and the directory; cannot administer or edit content. |
+
+Passwords are not stored in this repository. For a fresh local database, use
+`admin@vcnity.world` when the bootstrap script asks for the administrator email.
+Create the contributor and member accounts from the registration page, then
+approve them and assign their roles while signed in as the administrator. Choose
+their passwords during registration. For an existing hosted test deployment,
+obtain its test passwords through the authorized channel.
+
 ## 4. Choose where images are stored or hosted
 
 Set `MEDIA_BACKEND` independently of `STORAGE_BACKEND`:
